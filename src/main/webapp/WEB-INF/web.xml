@@ -8,4 +8,12 @@
             30
         </session-timeout>
     </session-config>
+
+    <data-source>
+        <name>java:global/jdbc/nhom5</name>
+        <class-name>com.mysql.cj.jdbc.MysqlDataSource</class-name>
+        <url>jdbc:mysql://${ENV=DB_HOST:-localhost}:${ENV=DB_PORT:-3306}/${ENV=DB_NAME:-nhom5}?useSSL=false&amp;allowPublicKeyRetrieval=true&amp;serverTimezone=UTC&amp;useUnicode=true&amp;characterEncoding=UTF-8</url>
+        <user>${ENV=DB_USER:-nhom5user}</user>
+        <password>${ENV=DB_PASSWORD:-123456}</password>
+    </data-source>
 </web-app>
