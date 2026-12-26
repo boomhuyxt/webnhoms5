@@ -1,10 +1,304 @@
 <!DOCTYPE html>
-<html>
-    <head>
-        <title>Start Page</title>
-        <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
-    </head>
-    <body>
-        <h1>Hello World! huy đẹp zai</h1>
-    </body>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CineVault Transfer — Module 3 &amp; Module 4</title>
+    <link rel="stylesheet" href="css/cinevault.css">
+</head>
+<body>
+<div class="app-shell">
+    <header class="topbar">
+        <div class="brand">
+            <div class="brand-mark" aria-hidden="true">CV</div>
+            <div>
+                <h1>CineVault Transfer</h1>
+                <p class="subtitle">Hệ thống Mã hóa, Đóng gói &amp; Truyền tải Phim Phân tán — Thành viên 2 (Concurrency &amp; TCP)</p>
+            </div>
+        </div>
+        <div class="status-pills">
+            <div class="pill" id="tcpHeaderPill">
+                <span class="dot dot-muted" id="tcpHeaderDot"></span>
+                <span id="tcpHeaderLabel">TCP :9999 — đang kiểm tra...</span>
+            </div>
+            <div class="pill pill-mono" id="logCountPill">server_log.txt: — dòng</div>
+        </div>
+    </header>
+
+    <nav class="tab-bar" role="tablist" aria-label="Chọn module thực hành">
+        <button class="tab-btn active" role="tab" aria-selected="true" data-tab="module3" id="tabBtnModule3">
+            <span class="tab-code">Module 3</span>
+            <span>Suất tải &amp; Synchronization</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="module4" id="tabBtnModule4">
+            <span class="tab-code">Module 4</span>
+            <span>TCP Key &amp; Live Log</span>
+        </button>
+    </nav>
+
+    <main>
+        <!-- ==================== MODULE 3 ==================== -->
+        <section class="tab-panel active" id="panel-module3" role="tabpanel" aria-labelledby="tabBtnModule3">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Cấp phát Suất tải / Xem trước Phim Giới hạn</h2>
+                        <p class="muted">
+                            Mô phỏng <code>DownloadSlotSyncService</code>: kho phim mở <code>availableSlots = 10</code> suất nhưng 50 người tải tranh chấp đồng thời, đối chiếu tắt/bật <code>synchronized</code> và so sánh <code>Thread</code> vs <code>CompletableFuture</code>.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="controls-grid">
+                    <label class="field">
+                        <span>Số suất mở (<code>availableSlots</code>)</span>
+                        <input type="number" id="slotInitial" value="10" min="0" max="1000">
+                    </label>
+                    <label class="field">
+                        <span>Số yêu cầu đồng thời</span>
+                        <input type="number" id="slotRequesters" value="50" min="1" max="500">
+                    </label>
+                    <label class="field">
+                        <span>Độ trễ mô phỏng (ms)</span>
+                        <input type="number" id="slotDelay" value="5" min="0" max="200">
+                    </label>
+                    <label class="field">
+                        <span>Thread pool (CompletableFuture)</span>
+                        <input type="number" id="slotPoolSize" value="16" min="1" max="256">
+                    </label>
+                </div>
+
+                <div class="actions-row">
+                    <button class="btn btn-danger" id="btnRunUnsync">
+                        Chạy Không synchronized (Race Condition)
+                    </button>
+                    <button class="btn btn-success" id="btnRunSync">
+                        Chạy Có synchronized (An toàn)
+                    </button>
+                    <button class="btn btn-primary" id="btnRunCompare">
+                        So sánh toàn diện (Thread vs CompletableFuture)
+                    </button>
+                    <span class="inline-status" id="slotRunStatus"></span>
+                </div>
+            </div>
+
+            <div class="compare-grid" id="slotSideBySide">
+                <article class="card result-card empty" id="cardUnsync">
+                    <div class="result-head">
+                        <div>
+                            <span class="badge badge-danger">Không synchronized</span>
+                            <h3>Chế độ 1 — Race Condition</h3>
+                        </div>
+                        <span class="big-remaining" id="unsyncRemaining">—</span>
+                    </div>
+                    <p class="muted small">Chưa chạy mô phỏng. Nhấn nút phía trên để quan sát sai lệch biến đếm dùng chung.</p>
+                </article>
+
+                <article class="card result-card empty" id="cardSync">
+                    <div class="result-head">
+                        <div>
+                            <span class="badge badge-success">Có synchronized</span>
+                            <h3>Chế độ 2 — Đồng bộ hóa an toàn</h3>
+                        </div>
+                        <span class="big-remaining" id="syncRemaining">—</span>
+                    </div>
+                    <p class="muted small">Chưa chạy mô phỏng. Nhấn nút phía trên để kiểm chứng số suất còn lại đúng bằng 0.</p>
+                </article>
+            </div>
+
+            <div class="card hidden" id="slotSummaryCard">
+                <div class="card-header">
+                    <div>
+                        <h3>Bảng đối chiếu Thực nghiệm (Chủ đề 5: Thread vs CompletableFuture)</h3>
+                        <p class="muted small" id="slotSummaryNote"></p>
+                    </div>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                        <tr>
+                            <th>Chế độ thực thi</th>
+                            <th class="num">Còn lại cuối</th>
+                            <th class="num">Kỳ vọng</th>
+                            <th class="num">Đã cấp</th>
+                            <th class="num">Từ chối</th>
+                            <th class="num">Cấp vượt</th>
+                            <th class="num">Lost Update</th>
+                            <th class="num">Threads</th>
+                            <th class="num">Thời gian</th>
+                            <th>Trạng thái</th>
+                        </tr>
+                        </thead>
+                        <tbody id="slotCompareBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card hidden" id="slotEventsCard">
+                <div class="card-header">
+                    <div>
+                        <h3>Nhật ký cấp phát từng luồng / tác vụ</h3>
+                        <p class="muted small" id="slotEventsMeta"></p>
+                    </div>
+                    <div class="segmented" id="slotEventFilterWrap">
+                        <button class="seg-btn active" data-source="latest">Lần chạy gần nhất</button>
+                    </div>
+                </div>
+                <div class="table-wrap scroll-y">
+                    <table class="data-table compact">
+                        <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Worker</th>
+                            <th>Thread JVM</th>
+                            <th class="num">Trước</th>
+                            <th class="num">Sau</th>
+                            <th class="num">Mốc (ms)</th>
+                            <th>Kết quả</th>
+                            <th>Ghi chú</th>
+                        </tr>
+                        </thead>
+                        <tbody id="slotEventsBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== MODULE 4 ==================== -->
+        <section class="tab-panel" id="panel-module4" role="tabpanel" aria-labelledby="tabBtnModule4">
+            <div class="tcp-layout">
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h2>Gửi Key Giải mã &amp; Checksum qua TCP Socket</h2>
+                            <p class="muted">
+                                Client kết nối TCP tới <code>TcpKeyLogServer</code> (mặc định <code>127.0.0.1:9999</code>), tính MD5/CRC32 Checksum và chờ phản hồi <code>ACK</code>/<code>NACK</code>.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="server-meta" id="tcpServerMeta">
+                        <div><span class="meta-label">Trạng thái</span><strong id="metaRunning">—</strong></div>
+                        <div><span class="meta-label">Địa chỉ TCP</span><strong class="mono" id="metaEndpoint">—</strong></div>
+                        <div><span class="meta-label">Đã nhận</span><strong id="metaReceived">0</strong></div>
+                        <div><span class="meta-label">ACK toàn vẹn</span><strong class="text-ok" id="metaVerified">0</strong></div>
+                        <div><span class="meta-label">NACK sai Checksum</span><strong class="text-bad" id="metaMismatch">0</strong></div>
+                    </div>
+
+                    <form id="tcpSendForm" class="tcp-form">
+                        <div class="form-row">
+                            <label class="field">
+                                <span>Nguồn tệp <code>.vault</code></span>
+                                <select id="sharedFileSelect">
+                                    <option value="">— Nhập thủ công hoặc chọn tệp từ máy —</option>
+                                </select>
+                            </label>
+                            <label class="field">
+                                <span>Đọc nhanh tệp cục bộ (tự điền tên, byte &amp; CRC32)</span>
+                                <input type="file" id="localVaultPicker" accept=".vault,.mp4,.mkv,*/*">
+                            </label>
+                        </div>
+
+                        <div class="form-row">
+                            <label class="field">
+                                <span>Tên file <code>.vault</code></span>
+                                <input type="text" id="tcpFileName" value="Teaser_4K.vault" required maxlength="200">
+                            </label>
+                            <label class="field">
+                                <span>Kích thước (byte)</span>
+                                <input type="number" id="tcpSizeBytes" value="1048576" min="0" required>
+                            </label>
+                        </div>
+
+                        <div class="form-row">
+                            <label class="field">
+                                <span>Mã khóa giải mã (Key)</span>
+                                <input type="text" id="tcpKey" value="CINEVAULT-SECRET-2026" required maxlength="200">
+                            </label>
+                            <label class="field">
+                                <span>Trạng thái đóng gói</span>
+                                <select id="tcpStatus">
+                                    <option value="PACKED_OK">PACKED_OK</option>
+                                    <option value="READY_TO_SEND">READY_TO_SEND</option>
+                                    <option value="DECRYPT_REQUEST">DECRYPT_REQUEST</option>
+                                    <option value="TEST_LOG">TEST_LOG</option>
+                                </select>
+                            </label>
+                        </div>
+
+                        <div class="form-row">
+                            <label class="field">
+                                <span>MD5 tệp <code>.vault</code> (tùy chọn)</span>
+                                <input type="text" id="tcpVaultMd5" placeholder="Tự tính nếu chọn tệp trong shared_data" class="mono">
+                            </label>
+                            <label class="field">
+                                <span>CRC32 tệp <code>.vault</code> (tự tính khi chọn tệp)</span>
+                                <input type="text" id="tcpVaultCrc32" placeholder="VD: a1b2c3d4" class="mono">
+                            </label>
+                        </div>
+
+                        <label class="check-row">
+                            <input type="checkbox" id="tcpCorruptCheck">
+                            <span>Giả lập lỗi bit trên đường truyền TCP (làm sai Checksum để kiểm thử phản hồi <code>NACK</code>)</span>
+                        </label>
+
+                        <div class="actions-row">
+                            <button type="submit" class="btn btn-primary" id="btnTcpSend">Gửi Key qua TCP Socket</button>
+                            <button type="button" class="btn btn-ghost" id="btnRefreshStatus">Cập nhật trạng thái</button>
+                            <span class="inline-status" id="tcpSendStatus"></span>
+                        </div>
+                    </form>
+
+                    <div class="receipt hidden" id="tcpReceipt">
+                        <div class="receipt-head">
+                            <span class="badge" id="receiptBadge">ACK</span>
+                            <span class="mono small" id="receiptRtt">RTT: 0 ms</span>
+                        </div>
+                        <div class="receipt-block">
+                            <div class="meta-label">Gói tin TCP Client gửi đi</div>
+                            <pre class="code-line" id="receiptSent"></pre>
+                        </div>
+                        <div class="receipt-block">
+                            <div class="meta-label">Phản hồi từ TCP Server</div>
+                            <pre class="code-line" id="receiptResponse"></pre>
+                        </div>
+                        <div class="receipt-hashes">
+                            <div><span class="meta-label">msgMD5</span><code id="receiptMsgMd5"></code></div>
+                            <div><span class="meta-label">msgCRC32</span><code id="receiptMsgCrc32"></code></div>
+                            <div><span class="meta-label">vaultMD5</span><code id="receiptVaultMd5"></code></div>
+                            <div><span class="meta-label">vaultCRC32</span><code id="receiptVaultCrc32"></code></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card live-log-card">
+                    <div class="card-header">
+                        <div>
+                            <h2>Live Log — <code>server_log.txt</code></h2>
+                            <p class="muted small mono" id="logFileMeta">Đang tải đường dẫn tệp log...</p>
+                        </div>
+                        <div class="log-controls">
+                            <label class="toggle-inline">
+                                <input type="checkbox" id="liveLogAuto" checked>
+                                <span>Tự làm mới (2s)</span>
+                            </label>
+                            <button class="btn btn-ghost btn-sm" id="btnLogRefresh">Làm mới</button>
+                            <button class="btn btn-danger-outline btn-sm" id="btnLogClear">Xóa log demo</button>
+                        </div>
+                    </div>
+                    <div class="log-terminal" id="logTerminal" aria-live="polite">
+                        <div class="log-empty">Chưa có dòng nhật ký nào trong server_log.txt.</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <span>CineVault Transfer • Java 17 / Jakarta EE 11 (Payara Micro)</span>
+        <span>Các module khác trong dự án nhóm: Module 1 (VideoCipher), Module 2 (Employee CSV), Module 5 (Multicast 230.0.0.1), Module 6 (Java RMI 1099).</span>
+    </footer>
+</div>
+<script src="js/cinevault.js"></script>
+</body>
 </html>

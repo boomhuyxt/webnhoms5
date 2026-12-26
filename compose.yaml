@@ -37,12 +37,20 @@ services:
         condition: service_healthy
     ports:
       - "3060:3060"
+      - "9999:9999"
+    volumes:
+      - ./shared_data:/app/shared_data
     environment:
       DB_HOST: db
       DB_PORT: 3306
       DB_NAME: ${DB_NAME:-nhom5}
       DB_USER: ${DB_USER:-nhom5user}
       DB_PASSWORD: ${DB_PASSWORD:-123456}
+      TCP_LOG_AUTOSTART: ${TCP_LOG_AUTOSTART:-true}
+      TCP_LOG_BIND_HOST: 0.0.0.0
+      TCP_LOG_HOST: ${TCP_LOG_HOST:-127.0.0.1}
+      TCP_LOG_PORT: ${TCP_LOG_PORT:-9999}
+      SHARED_DATA_DIR: /app/shared_data
 
 volumes:
   mysql_data:
