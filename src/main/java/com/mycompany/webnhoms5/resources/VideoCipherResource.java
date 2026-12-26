@@ -17,6 +17,7 @@ import jakarta.json.JsonException;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
@@ -34,11 +35,17 @@ import java.io.RandomAccessFile;
 import java.io.StringReader;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -51,11 +58,12 @@ public class VideoCipherResource {
 
     private static final long MAX_UPLOAD_BYTES = 100L * 1024L * 1024L; // 100 MB
     private static final int STREAM_BUFFER_SIZE = 64 * 1024;
+    private static final Set<String> PROTECTED_FILES = Set.of("server_log.txt", "employee.csv");
 
     @GET
     @Path("files")
     public Response listFiles() {
-        java.nio.file.Path sharedDir = TcpKeyLogServer.resolveSharedDataDir();
+        java.nio.file.Path sharedDir = TcpKeyLogServer.resolveSharedDataDir().toAbsolutePath().normalize();
         JsonArrayBuilder filesJson = Json.createArrayBuilder();
 
         if (Files.isDirectory(sharedDir)) {
@@ -77,9 +85,12 @@ public class VideoCipherResource {
                     String ext = getExtension(name);
                     filesJson.add(Json.createObjectBuilder()
                             .add("name", name)
+                            .add("relativePath", "shared_data/" + name)
+                            .add("fullPath", p.toAbsolutePath().normalize().toString())
                             .add("sizeBytes", size)
                             .add("extension", ext)
                             .add("category", categorize(ext))
+                            .add("protected", PROTECTED_FILES.contains(name.toLowerCase(Locale.ROOT)))
                             .add("lastModifiedMs", lastModified));
                 }
             } catch (IOException e) {
@@ -87,12 +98,120 @@ public class VideoCipherResource {
             }
         }
 
+        String dirStr = sharedDir.toString();
+        String envHostDir = System.getenv("HOST_SHARED_DATA_DIR");
+        String storageMode = resolveStorageMode(sharedDir, envHostDir);
+
         return Response.ok(Json.createObjectBuilder()
-                .add("sharedDataDir", sharedDir.toAbsolutePath().normalize().toString())
+                .add("sharedDataDir", dirStr)
+                .add("storageMode", storageMode)
+                .add("hostSharedDataDir", envHostDir != null ? envHostDir.trim() : "")
+                .add("tempDirCount", countTempSubdirs(sharedDir))
                 .add("chunkSizeBytes", VideoCipherService.CHUNK_SIZE)
                 .add("defaultSecretKey", VideoCipherService.DEFAULT_SECRET_KEY)
                 .add("files", filesJson)
                 .build()).build();
+    }
+
+    @DELETE
+    @Path("files/{fileName}")
+    public Response deleteFile(@PathParam("fileName") String rawFileName) {
+        try {
+            String safeName = sanitizeFileName(rawFileName);
+            if (PROTECTED_FILES.contains(safeName.toLowerCase(Locale.ROOT))) {
+                return error(Response.Status.BAD_REQUEST,
+                        "Không thể xóa tệp hệ thống được bảo vệ: " + safeName);
+            }
+            java.nio.file.Path sharedDir = TcpKeyLogServer.resolveSharedDataDir().toAbsolutePath().normalize();
+            java.nio.file.Path target = resolveExistingFile(sharedDir, safeName);
+            if (Files.isSymbolicLink(target)) {
+                return error(Response.Status.BAD_REQUEST, "Từ chối xóa symbolic link: " + safeName);
+            }
+            long removedBytes = Files.size(target);
+            Files.deleteIfExists(target);
+            return Response.ok(Json.createObjectBuilder()
+                    .add("deleted", true)
+                    .add("fileName", safeName)
+                    .add("removedBytes", removedBytes)
+                    .build()).build();
+        } catch (IllegalArgumentException e) {
+            return error(Response.Status.NOT_FOUND, e.getMessage());
+        } catch (IOException e) {
+            return error(Response.Status.INTERNAL_SERVER_ERROR, "Không thể xóa tệp: " + e.getMessage());
+        }
+    }
+
+    @DELETE
+    @Path("temp")
+    public Response cleanupTempDirs() {
+        java.nio.file.Path sharedDir = TcpKeyLogServer.resolveSharedDataDir().toAbsolutePath().normalize();
+        java.nio.file.Path tempRoot = sharedDir.resolve("tmp").normalize();
+        if (!tempRoot.startsWith(sharedDir) || !Files.exists(tempRoot, LinkOption.NOFOLLOW_LINKS)) {
+            return Response.ok(Json.createObjectBuilder()
+                    .add("deletedDirs", 0)
+                    .add("deletedFiles", 0)
+                    .add("remainingTempDirs", 0)
+                    .build()).build();
+        }
+        if (Files.isSymbolicLink(tempRoot) || !Files.isDirectory(tempRoot, LinkOption.NOFOLLOW_LINKS)) {
+            return error(Response.Status.BAD_REQUEST, "Thư mục shared_data/tmp không hợp lệ.");
+        }
+
+        long[] counts = new long[]{0L, 0L}; // [deletedDirs, deletedFiles]
+        try {
+            java.nio.file.Path realTempRoot = tempRoot.toRealPath();
+            try (DirectoryStream<java.nio.file.Path> entries = Files.newDirectoryStream(tempRoot)) {
+                for (java.nio.file.Path entry : entries) {
+                    BasicFileAttributes attrs = Files.readAttributes(
+                            entry, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                    if (attrs.isSymbolicLink() || attrs.isOther()) {
+                        continue;
+                    }
+                    if (attrs.isRegularFile()) {
+                        if (entry.toRealPath().startsWith(realTempRoot)) {
+                            Files.deleteIfExists(entry);
+                            counts[1]++;
+                        }
+                    } else if (attrs.isDirectory()) {
+                        java.nio.file.Path entryReal = entry.toRealPath();
+                        if (!entryReal.startsWith(realTempRoot) || entryReal.equals(realTempRoot)) {
+                            continue;
+                        }
+                        Files.walkFileTree(entryReal, new SimpleFileVisitor<>() {
+                            @Override
+                            public FileVisitResult visitFile(java.nio.file.Path file, BasicFileAttributes fileAttrs)
+                                    throws IOException {
+                                if (!fileAttrs.isSymbolicLink()) {
+                                    Files.deleteIfExists(file);
+                                    counts[1]++;
+                                }
+                                return FileVisitResult.CONTINUE;
+                            }
+
+                            @Override
+                            public FileVisitResult postVisitDirectory(java.nio.file.Path dir, IOException exc)
+                                    throws IOException {
+                                if (exc != null) {
+                                    throw exc;
+                                }
+                                if (dir.startsWith(realTempRoot) && !dir.equals(realTempRoot)) {
+                                    Files.deleteIfExists(dir);
+                                    counts[0]++;
+                                }
+                                return FileVisitResult.CONTINUE;
+                            }
+                        });
+                    }
+                }
+            }
+            return Response.ok(Json.createObjectBuilder()
+                    .add("deletedDirs", counts[0])
+                    .add("deletedFiles", counts[1])
+                    .add("remainingTempDirs", countTempSubdirs(sharedDir))
+                    .build()).build();
+        } catch (IOException e) {
+            return error(Response.Status.INTERNAL_SERVER_ERROR, "Không thể dọn thư mục tạm: " + e.getMessage());
+        }
     }
 
     @POST
@@ -127,12 +246,14 @@ public class VideoCipherResource {
                 Files.deleteIfExists(tempFile);
             }
 
-            return Response.ok(Json.createObjectBuilder()
+            JsonObjectBuilder uploadResp = Json.createObjectBuilder()
                     .add("uploaded", true)
                     .add("fileName", safeName)
                     .add("sizeBytes", totalBytes)
                     .add("category", categorize(getExtension(safeName)))
-                    .build()).build();
+                    .add("suggestedMode", suggestPackMode(getExtension(safeName)));
+            addLocationFields(uploadResp, target, sharedDir);
+            return Response.ok(uploadResp.build()).build();
         } catch (IllegalArgumentException e) {
             return error(Response.Status.BAD_REQUEST, e.getMessage());
         } catch (IOException e) {
@@ -199,7 +320,6 @@ public class VideoCipherResource {
                     .add("sourceFileName", sourceName)
                     .add("sourceSizeBytes", sourceSize)
                     .add("outputFileName", outputFileName)
-                    .add("outputPath", result.getOutputPath().toString())
                     .add("totalParts", result.getTotalParts())
                     .add("totalBytes", result.getTotalBytes())
                     .add("sizeMatchesSource", result.getTotalBytes() == sourceSize)
@@ -213,6 +333,7 @@ public class VideoCipherResource {
                     .add("vaultCrc32", checksums.crc32())
                     .add("downloadUrl", "resources/cipher/download/" + encodedName)
                     .add("logs", logs);
+            addLocationFields(resp, result.getOutputPath(), sharedDir);
 
             if (result.hasCleanupWarning()) {
                 resp.add("cleanupWarning", result.getCleanupWarning());
@@ -328,7 +449,7 @@ public class VideoCipherResource {
                 logs.add(line);
             }
 
-            return Response.ok(Json.createObjectBuilder()
+            JsonObjectBuilder decodeResp = Json.createObjectBuilder()
                     .add("rmiRequired", requireRmi)
                     .add("rmiAuthorized", rmiAuthorized)
                     .add("rmiEndpoint", rmiHost + ":" + rmiPort)
@@ -338,7 +459,6 @@ public class VideoCipherResource {
                     .add("inputVaultName", vaultName)
                     .add("inputSizeBytes", inputSize)
                     .add("outputFileName", outputFileName)
-                    .add("outputPath", decoded.getOutputPath().toString())
                     .add("totalParts", decoded.getTotalParts())
                     .add("totalBytes", decoded.getTotalBytes())
                     .add("sizeMatchesInput", decoded.getTotalBytes() == inputSize)
@@ -346,8 +466,9 @@ public class VideoCipherResource {
                     .add("elapsedMs", elapsedMs)
                     .add("streamUrl", "resources/cipher/stream/" + encodedName)
                     .add("downloadUrl", "resources/cipher/download/" + encodedName)
-                    .add("logs", logs)
-                    .build()).build();
+                    .add("logs", logs);
+            addLocationFields(decodeResp, decoded.getOutputPath(), sharedDir);
+            return Response.ok(decodeResp.build()).build();
         } catch (IllegalArgumentException | JsonException e) {
             return error(Response.Status.BAD_REQUEST, e.getMessage());
         } catch (IOException e) {
@@ -518,6 +639,69 @@ public class VideoCipherResource {
 
     private static double round2(double value) {
         return Math.round(value * 100.0) / 100.0;
+    }
+
+    private static void addLocationFields(
+            JsonObjectBuilder builder,
+            java.nio.file.Path filePath,
+            java.nio.file.Path sharedDir
+    ) {
+        java.nio.file.Path normalizedFile = filePath.toAbsolutePath().normalize();
+        java.nio.file.Path normalizedDir = sharedDir.toAbsolutePath().normalize();
+        String fileName = normalizedFile.getFileName().toString();
+        String relativePath = "shared_data/" + fileName;
+        String envHostDir = System.getenv("HOST_SHARED_DATA_DIR");
+        String storageMode = resolveStorageMode(normalizedDir, envHostDir);
+        String hostPathHint;
+        if (envHostDir != null && !envHostDir.isBlank()) {
+            String trimmed = envHostDir.trim();
+            String sep = trimmed.contains("\\") ? "\\" : "/";
+            hostPathHint = (trimmed.endsWith("/") || trimmed.endsWith("\\"))
+                    ? trimmed + fileName
+                    : trimmed + sep + fileName;
+        } else if ("DOCKER_MOUNT".equals(storageMode)) {
+            hostPathHint = relativePath;
+        } else {
+            hostPathHint = normalizedFile.toString();
+        }
+        builder.add("outputPath", normalizedFile.toString())
+                .add("relativePath", relativePath)
+                .add("sharedDataDir", normalizedDir.toString())
+                .add("storageMode", storageMode)
+                .add("hostPathHint", hostPathHint);
+    }
+
+    private static String resolveStorageMode(java.nio.file.Path sharedDir, String envHostDir) {
+        if (envHostDir != null && !envHostDir.isBlank()) {
+            return "DOCKER_MOUNT";
+        }
+        String unixPath = sharedDir.toAbsolutePath().normalize().toString().replace('\\', '/');
+        return "/app/shared_data".equals(unixPath) ? "DOCKER_MOUNT" : "LOCAL_FS";
+    }
+
+    private static int countTempSubdirs(java.nio.file.Path sharedDir) {
+        java.nio.file.Path tempRoot = sharedDir.resolve("tmp").normalize();
+        if (!tempRoot.startsWith(sharedDir) || !Files.isDirectory(tempRoot, LinkOption.NOFOLLOW_LINKS)) {
+            return 0;
+        }
+        int count = 0;
+        try (DirectoryStream<java.nio.file.Path> entries = Files.newDirectoryStream(tempRoot)) {
+            for (java.nio.file.Path entry : entries) {
+                if (Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+                    count++;
+                }
+            }
+        } catch (IOException ignored) {
+        }
+        return count;
+    }
+
+    private static String suggestPackMode(String ext) {
+        return switch (ext) {
+            case "vault" -> "decode";
+            case "png", "jpg", "jpeg", "webp", "gif", "pdf" -> "binary";
+            default -> "pack";
+        };
     }
 
     private static Response error(Response.Status status, String message) {

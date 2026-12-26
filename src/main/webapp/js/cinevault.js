@@ -10,7 +10,34 @@
         storedResults: {},
         selectedEventKey: "latest",
         latestEventKey: null,
-        sharedFiles: []
+        sharedFiles: [],
+        sharedDataDir: "",
+        storageMode: "LOCAL_FS",
+        hostSharedDataDir: "",
+        m2CsvPath: "",
+        m4LogPath: "",
+        fileFilter: "all",
+        fileSearch: "",
+        lastPackedVault: "",
+        mcMessageTouched: false,
+        wfDone: {
+            b1: false,
+            b2: false,
+            b3: false,
+            b4: false,
+            b5: false,
+            b6: false
+        },
+        toastTimer: null
+    };
+
+    const TAB_TO_STEP = {
+        module2: "b1",
+        module1: "b2",
+        module4: "b3",
+        module5: "b4",
+        module3: "b5",
+        module6: "b6"
     };
 
     function $(id) {
@@ -63,6 +90,60 @@
 
     function formatNum(val, digits) {
         return Number.isFinite(val) ? val.toFixed(digits) : "N/A";
+    }
+
+    function showToast(message, isError) {
+        const toast = $("cvToast");
+        if (!toast) return;
+        toast.textContent = message;
+        toast.classList.remove("hidden", "is-error");
+        if (isError) toast.classList.add("is-error");
+        if (state.toastTimer) window.clearTimeout(state.toastTimer);
+        state.toastTimer = window.setTimeout(() => {
+            toast.classList.add("hidden");
+        }, 2800);
+    }
+
+    async function copyText(text, btn) {
+        if (!text) return;
+        let ok = false;
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(text);
+                ok = true;
+            }
+        } catch (ignored) {
+            ok = false;
+        }
+        if (!ok) {
+            try {
+                const ta = document.createElement("textarea");
+                ta.value = text;
+                ta.style.position = "fixed";
+                ta.style.left = "-9999px";
+                document.body.appendChild(ta);
+                ta.focus();
+                ta.select();
+                ok = document.execCommand("copy");
+                document.body.removeChild(ta);
+            } catch (ignored) {
+                ok = false;
+            }
+        }
+        if (ok) {
+            if (btn) {
+                const prev = btn.textContent;
+                btn.textContent = "Đã chép ✓";
+                btn.classList.add("copied");
+                window.setTimeout(() => {
+                    btn.textContent = prev;
+                    btn.classList.remove("copied");
+                }, 1600);
+            }
+            showToast("Đã sao chép: " + text, false);
+        } else {
+            showToast("Không sao chép tự động được, hãy bôi đen và nhấn Ctrl+C.", true);
+        }
     }
 
     async function fetchJson(url, options) {
@@ -125,7 +206,29 @@
         });
     }
 
-    /* ==================== TABS ==================== */
+    /* ==================== WORKFLOW BAR & TABS ==================== */
+    function markStepDone(stepKey) {
+        if (!stepKey || !(stepKey in state.wfDone)) return;
+        state.wfDone[stepKey] = true;
+        syncWorkflowBar();
+    }
+
+    function syncWorkflowBar() {
+        const activeStep = TAB_TO_STEP[state.activeTab] || null;
+        document.querySelectorAll(".wf-step").forEach(btn => {
+            const key = btn.dataset.wfStep;
+            const done = Boolean(state.wfDone[key]);
+            const active = key === activeStep;
+            btn.classList.toggle("is-done", done);
+            btn.classList.toggle("is-active", active && !done);
+            const num = btn.querySelector(".wf-num");
+            if (num) {
+                const defaultNum = key.slice(1);
+                num.textContent = done ? "✓" : defaultNum;
+            }
+        });
+    }
+
     function initTabs() {
         document.querySelectorAll(".tab-btn").forEach(btn => {
             btn.addEventListener("click", () => switchTab(btn.dataset.tab));
@@ -145,6 +248,8 @@
         document.querySelectorAll(".tab-panel").forEach(panel => {
             panel.classList.toggle("active", panel.id === "panel-" + tabId);
         });
+        syncWorkflowBar();
+
         if (tabId === "module1") {
             refreshCipherFiles();
         } else if (tabId === "module2") {
@@ -169,55 +274,311 @@
     }
 
     /* ==================== MODULE 1: VIDEO CIPHER ==================== */
+    function guessModeForFileName(fileName) {
+        const lower = (fileName || "").toLowerCase();
+        if (lower.endsWith(".vault")) return "decode";
+        if (/\.(png|jpe?g|webp|gif|pdf)$/.test(lower)) return "binary";
+        return "pack";
+    }
+
+    function syncPackModeUi() {
+        const isBinary = $("m1PackMode").value === "binary";
+        const box = $("m1AutoChainBox");
+        const tcpCb = $("m1AutoTcp");
+        const mcCb = $("m1AutoMulticast");
+        const note = $("m1AutoChainNote");
+        const packBtn = $("btnM1Pack");
+
+        box.classList.toggle("is-disabled", isBinary);
+        tcpCb.disabled = isBinary;
+        mcCb.disabled = isBinary;
+        note.classList.toggle("hidden", !isBinary);
+        packBtn.textContent = isBinary
+            ? "Chia & Ghép nguyên trạng (100B)"
+            : "Mã hóa & Đóng gói → .vault";
+        updateChunkStrategyUi();
+    }
+
+    function updateChunkStrategyUi() {
+        const strategy = $("m1ChunkStrategy").value;
+        const selectedName = $("m1PackSource").value;
+        const fileObj = state.sharedFiles.find(f => f.name === selectedName);
+        const sizeBytes = fileObj ? fileObj.sizeBytes : 0;
+
+        const labels = {
+            auto: "Tự động · Streaming 100B (> 256 KB)",
+            streaming: "Streaming 100B siêu tốc",
+            physical: "Tạo mảnh .partN vật lý"
+        };
+        const outName = $("m1PackOutput").value.trim();
+        $("m1AdvSummary").textContent = (outName ? ("Tên: " + outName) : "Tự đặt tên")
+            + " • " + (labels[strategy] || strategy);
+
+        const warn = $("m1ChunkWarning");
+        if (strategy === "physical" && sizeBytes > 512 * 1024) {
+            const parts = Math.ceil(sizeBytes / 100);
+            warn.textContent = "Cảnh báo: tệp " + formatBytes(sizeBytes)
+                + " sẽ tạo khoảng " + parts.toLocaleString("vi-VN")
+                + " tệp mảnh .partN lẻ, có thể làm chậm máy. Nên chọn Tự động hoặc Streaming 100B.";
+            warn.classList.remove("hidden");
+        } else {
+            warn.classList.add("hidden");
+        }
+    }
+
+    function buildLocationCard(res, titleText) {
+        const wrap = el("div", "location-card");
+        wrap.appendChild(el("div", "location-title", titleText || "Vị trí tệp đã lưu"));
+
+        const addPathRow = (label, value, copyVal) => {
+            const item = el("div", "location-item");
+            item.appendChild(el("span", "location-label", label));
+            const line = el("div", "location-path-line");
+            line.appendChild(el("code", null, value));
+            const copyBtn = el("button", "copy-mini-btn", "Chép");
+            copyBtn.type = "button";
+            copyBtn.addEventListener("click", () => copyText(copyVal || value, copyBtn));
+            line.appendChild(copyBtn);
+            item.appendChild(line);
+            wrap.appendChild(item);
+        };
+
+        const fileName = res.outputFileName || res.fileName || "";
+        const serverPath = res.outputPath || "";
+        const hostPath = res.hostPathHint || res.relativePath || serverPath;
+
+        if (fileName) {
+            addPathRow("Tên tệp", fileName, fileName);
+        }
+        if (res.storageMode === "DOCKER_MOUNT" && hostPath && hostPath !== serverPath) {
+            addPathRow("Thư mục trên máy bạn (Docker mount ./shared_data)", hostPath, hostPath);
+            addPathRow("Đường dẫn đầy đủ trong container / server", serverPath, serverPath);
+            wrap.appendChild(el("p", "location-mount-note",
+                "Đang chạy trong Docker: mọi tệp ở /app/shared_data đều nằm trực tiếp trong thư mục shared_data/ của dự án trên máy bạn."));
+        } else if (serverPath) {
+            addPathRow("Đường dẫn đầy đủ trên máy", serverPath, serverPath);
+        } else if (res.relativePath) {
+            addPathRow("Vị trí lưu trữ", res.relativePath, res.relativePath);
+        }
+
+        return wrap;
+    }
+
+    function matchesFileFilter(file) {
+        if (state.fileFilter === "video" && file.category !== "video") return false;
+        if (state.fileFilter === "vault" && file.category !== "vault") return false;
+        if (state.fileFilter === "media" && file.category !== "image" && file.category !== "pdf") return false;
+        if (state.fileFilter === "data" && file.category !== "data" && file.category !== "other") return false;
+        if (state.fileSearch) {
+            return file.name.toLowerCase().includes(state.fileSearch.toLowerCase());
+        }
+        return true;
+    }
+
+    function categoryBadgeMeta(category) {
+        switch (category) {
+            case "video": return ["badge-info", "VIDEO"];
+            case "vault": return ["badge-warn", "VAULT"];
+            case "image": return ["badge-success", "ẢNH"];
+            case "pdf": return ["badge-danger", "PDF"];
+            case "data": return ["badge-info", "DATA"];
+            default: return ["badge-info", "KHÁC"];
+        }
+    }
+
+    function renderM1FilesTable() {
+        const body = $("m1FilesBody");
+        clearNode(body);
+        const filtered = state.sharedFiles.filter(matchesFileFilter);
+
+        if (filtered.length === 0) {
+            const tr = el("tr");
+            const msg = state.sharedFiles.length === 0
+                ? "Chưa có tệp nào trong shared_data."
+                : "Không tìm thấy tệp phù hợp bộ lọc hiện tại.";
+            const td = el("td", "muted", msg);
+            td.colSpan = 5;
+            tr.appendChild(td);
+            body.appendChild(tr);
+            return;
+        }
+
+        filtered.forEach(f => {
+            const tr = el("tr");
+            const nameTd = el("td", "mono file-name-cell", f.name);
+            nameTd.title = f.fullPath || f.relativePath || f.name;
+            tr.appendChild(nameTd);
+
+            const catTd = el("td");
+            const [catCls, catLabel] = categoryBadgeMeta(f.category);
+            catTd.appendChild(el("span", "badge " + catCls, catLabel));
+            tr.appendChild(catTd);
+
+            tr.appendChild(el("td", "num", formatBytes(f.sizeBytes)));
+            tr.appendChild(el("td", "num", Math.ceil(f.sizeBytes / 100).toLocaleString("vi-VN")));
+
+            const actionTd = el("td");
+            const actions = el("div", "row-actions");
+
+            if (f.category === "vault") {
+                const useDec = el("button", "btn btn-success btn-xs", "Giải mã");
+                useDec.type = "button";
+                useDec.title = "Chọn tệp này ở khung Giải mã";
+                useDec.addEventListener("click", () => selectVaultForDecode(f.name, false));
+                actions.appendChild(useDec);
+            } else if (f.category === "video" || f.category === "image" || f.category === "pdf") {
+                const usePack = el("button", "btn btn-primary btn-xs", f.category === "video" ? "Mã hóa" : "Chia/ghép");
+                usePack.type = "button";
+                usePack.title = "Chọn tệp này ở khung Mã hóa / Đóng gói";
+                usePack.addEventListener("click", () => selectFileForPack(f.name));
+                actions.appendChild(usePack);
+            }
+
+            if (f.category === "video") {
+                const playBtn = el("button", "btn btn-ghost btn-xs", "Phát");
+                playBtn.type = "button";
+                playBtn.addEventListener("click", () => playVideoFile(f.name, true));
+                actions.appendChild(playBtn);
+            }
+
+            const copyPathBtn = el("button", "btn btn-ghost btn-xs", "Chép path");
+            copyPathBtn.type = "button";
+            const targetPath = state.storageMode === "DOCKER_MOUNT"
+                ? (f.relativePath || f.fullPath || f.name)
+                : (f.fullPath || f.relativePath || f.name);
+            copyPathBtn.title = "Sao chép: " + targetPath;
+            copyPathBtn.addEventListener("click", () => copyText(targetPath, copyPathBtn));
+            actions.appendChild(copyPathBtn);
+
+            const dl = el("a", "btn btn-ghost btn-xs link-btn", "Tải");
+            dl.href = API_BASE + "/cipher/download/" + encodeURIComponent(f.name);
+            actions.appendChild(dl);
+
+            if (!f.protected) {
+                const delBtn = el("button", "btn btn-danger-outline btn-xs", "Xóa");
+                delBtn.type = "button";
+                delBtn.title = "Xóa tệp khỏi shared_data";
+                delBtn.addEventListener("click", () => handleDeleteSharedFile(f.name));
+                actions.appendChild(delBtn);
+            }
+
+            actionTd.appendChild(actions);
+            tr.appendChild(actionTd);
+            body.appendChild(tr);
+        });
+    }
+
+    function selectFileForPack(fileName) {
+        $("m1PackSource").value = fileName;
+        const suggested = guessModeForFileName(fileName);
+        if (suggested === "binary" || suggested === "pack") {
+            $("m1PackMode").value = suggested;
+        }
+        syncPackModeUi();
+        $("m1PackCard").scrollIntoView({ behavior: "smooth", block: "start" });
+        showToast("Đã chọn tệp nguồn: " + fileName, false);
+    }
+
+    function selectVaultForDecode(vaultName, syncKeyFromPack) {
+        $("m1DecodeSource").value = vaultName;
+        if (syncKeyFromPack) {
+            $("m1DecodeKey").value = $("m1PackKey").value;
+        }
+        const banner = $("m1DecodeHandoff");
+        banner.textContent = "Đã chọn sẵn: " + vaultName + " (khớp khóa ở Bước 2). Nhấn nút xanh để xác thực RMI & giải mã!";
+        banner.classList.remove("hidden");
+        const card = $("m1DecodeCard");
+        card.classList.add("pulse-ready");
+        window.setTimeout(() => card.classList.remove("pulse-ready"), 2600);
+        card.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function playVideoFile(fileName, scrollToPlayer) {
+        const wrap = $("m1VideoWrap");
+        wrap.classList.remove("hidden");
+        $("m1VideoCaption").textContent = fileName;
+        const player = $("m1VideoPlayer");
+        player.src = API_BASE + "/cipher/stream/" + encodeURIComponent(fileName) + "?t=" + Date.now();
+        player.load();
+        if (scrollToPlayer) {
+            wrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+    }
+
+    async function handleDeleteSharedFile(fileName) {
+        if (!window.confirm("Xóa tệp \"" + fileName + "\" khỏi shared_data/?")) return;
+        try {
+            await fetchJson(API_BASE + "/cipher/files/" + encodeURIComponent(fileName), {
+                method: "DELETE"
+            });
+            showToast("Đã xóa: " + fileName, false);
+            await refreshCipherFiles();
+        } catch (err) {
+            showToast(err.message, true);
+        }
+    }
+
+    async function handleCleanTempDirs() {
+        if (!window.confirm("Dọn toàn bộ thư mục mảnh tạm (.partN) còn sót trong shared_data/tmp/? (Không ảnh hưởng các tệp video/.vault/.csv chính)")) {
+            return;
+        }
+        const btn = $("btnM1CleanTemp");
+        btn.disabled = true;
+        btn.textContent = "Đang dọn...";
+        try {
+            const res = await fetchJson(API_BASE + "/cipher/temp", { method: "DELETE" });
+            showToast("Đã dọn " + res.deletedDirs + " thư mục (" + res.deletedFiles.toLocaleString("vi-VN") + " tệp tạm).", false);
+            await refreshCipherFiles();
+        } catch (err) {
+            showToast(err.message, true);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = "Dọn thư mục tạm";
+        }
+    }
+
     async function refreshCipherFiles() {
         try {
             const data = await fetchJson(API_BASE + "/cipher/files");
             const files = data.files || [];
             state.sharedFiles = files;
-            $("m1SharedDirLabel").textContent = data.sharedDataDir + " | Khối chia cố định: " + data.chunkSizeBytes + " byte";
+            state.sharedDataDir = data.sharedDataDir || "";
+            state.storageMode = data.storageMode || "LOCAL_FS";
+            state.hostSharedDataDir = data.hostSharedDataDir || "";
 
+            $("m1SharedDirLabel").textContent = state.sharedDataDir
+                + " | Khối chia: " + data.chunkSizeBytes + " byte";
+
+            const storageNote = $("m1StorageNote");
+            if (state.storageMode === "DOCKER_MOUNT") {
+                storageNote.textContent = state.hostSharedDataDir
+                    ? ("Thư mục trên máy bạn: " + state.hostSharedDataDir)
+                    : "Đang chạy trong Docker: thư mục này ánh xạ trực tiếp ra thư mục shared_data/ của dự án trên máy bạn.";
+                storageNote.classList.remove("hidden");
+            } else {
+                storageNote.classList.add("hidden");
+            }
+
+            const tempWarn = $("m1TempWarning");
+            const tempCount = Number(data.tempDirCount) || 0;
+            if (tempCount > 0) {
+                $("m1TempWarningText").textContent = "Phát hiện " + tempCount
+                    + " thư mục mảnh tạm (.partN) còn sót trong shared_data/tmp/ (thường do lần chạy chế độ vật lý trước đó).";
+                tempWarn.classList.remove("hidden");
+            } else {
+                tempWarn.classList.add("hidden");
+            }
+
+            const preferredVault = state.lastPackedVault || "sample_cinevault.vault";
             populateSelect("m1PackSource", files, f => f.category === "video" || f.category === "image" || f.category === "pdf",
                 "sample_cinevault.mp4", true);
-            populateSelect("m1DecodeSource", files, f => f.category === "vault", "sample_cinevault.vault", false);
+            populateSelect("m1DecodeSource", files, f => f.category === "vault", preferredVault, false);
             populateSelect("rmiVerifyFile", files, f => f.category === "vault" || f.category === "video",
-                "sample_cinevault.vault", false);
-            populateSelect("b6VaultFile", files, f => f.category === "vault", "sample_cinevault.vault", false);
+                preferredVault, false);
+            populateSelect("b6VaultFile", files, f => f.category === "vault", preferredVault, false);
 
-            const body = $("m1FilesBody");
-            clearNode(body);
-            if (files.length === 0) {
-                const tr = el("tr");
-                const td = el("td", "muted", "Chưa có tệp nào trong shared_data.");
-                td.colSpan = 5;
-                tr.appendChild(td);
-                body.appendChild(tr);
-                return;
-            }
-            files.forEach(f => {
-                const tr = el("tr");
-                tr.appendChild(el("td", "mono", f.name));
-                tr.appendChild(el("td", null, f.category));
-                tr.appendChild(el("td", "num", formatBytes(f.sizeBytes) + " (" + f.sizeBytes + " B)"));
-                tr.appendChild(el("td", "num", String(Math.ceil(f.sizeBytes / 100))));
-                const actionTd = el("td");
-                const dl = el("a", "btn btn-ghost btn-sm link-btn", "Tải về");
-                dl.href = API_BASE + "/cipher/download/" + encodeURIComponent(f.name);
-                actionTd.appendChild(dl);
-                if (f.category === "video") {
-                    const playBtn = el("button", "btn btn-ghost btn-sm", "Phát");
-                    playBtn.type = "button";
-                    playBtn.style.marginLeft = "6px";
-                    playBtn.addEventListener("click", () => {
-                        $("m1VideoWrap").classList.remove("hidden");
-                        const player = $("m1VideoPlayer");
-                        player.src = API_BASE + "/cipher/stream/" + encodeURIComponent(f.name) + "?t=" + Date.now();
-                        player.load();
-                    });
-                    actionTd.appendChild(playBtn);
-                }
-                tr.appendChild(actionTd);
-                body.appendChild(tr);
-            });
+            updateChunkStrategyUi();
+            renderM1FilesTable();
         } catch (err) {
             setInlineStatus("m1PackStatus", err.message, true);
         }
@@ -254,7 +615,7 @@
         const input = $("m1UploadInput");
         const file = input.files && input.files[0];
         if (!file) {
-            setInlineStatus("m1UploadStatus", "Hãy chọn một tệp trước khi upload.", true);
+            setInlineStatus("m1UploadStatus", "Hãy chọn một tệp từ máy trước khi tải lên.", true);
             return;
         }
         const btn = $("btnM1Upload");
@@ -266,9 +627,21 @@
                 headers: { "Content-Type": "application/octet-stream" },
                 body: file
             });
-            setInlineStatus("m1UploadStatus", "Đã tải lên " + res.fileName + " (" + formatBytes(res.sizeBytes) + ")", false);
+            const savedLoc = res.hostPathHint || res.relativePath || res.outputPath || ("shared_data/" + res.fileName);
+            setInlineStatus("m1UploadStatus",
+                "Đã tải lên tại: " + savedLoc + " (" + formatBytes(res.sizeBytes) + ")", false);
             input.value = "";
             await refreshCipherFiles();
+
+            // Auto-select uploaded file and switch mode to match its extension
+            if (res.suggestedMode === "decode") {
+                selectVaultForDecode(res.fileName, false);
+            } else {
+                $("m1PackSource").value = res.fileName;
+                $("m1PackMode").value = res.suggestedMode === "binary" ? "binary" : "pack";
+                syncPackModeUi();
+            }
+            showToast("Đã tải lên: " + savedLoc, false);
         } catch (err) {
             setInlineStatus("m1UploadStatus", err.message, true);
         } finally {
@@ -282,9 +655,12 @@
             setInlineStatus("m1PackStatus", "Hãy chọn tệp nguồn trong shared_data.", true);
             return;
         }
+        const isBinary = $("m1PackMode").value === "binary";
         const btn = $("btnM1Pack");
         btn.disabled = true;
-        setInlineStatus("m1PackStatus", "Đang chia mảnh 100 byte và ghép...", false);
+        setInlineStatus("m1PackStatus", isBinary
+            ? "Đang chia & ghép nguyên trạng 100 byte..."
+            : "Đang mã hóa 100 byte sang .vault...", false);
         try {
             const payload = {
                 fileName: fileName,
@@ -292,19 +668,48 @@
                 secretKey: $("m1PackKey").value,
                 outputName: $("m1PackOutput").value.trim(),
                 chunkStrategy: $("m1ChunkStrategy").value,
-                sendTcpLog: $("m1AutoTcp").checked,
-                broadcastMulticast: $("m1AutoMulticast").checked
+                sendTcpLog: !isBinary && $("m1AutoTcp").checked,
+                broadcastMulticast: !isBinary && $("m1AutoMulticast").checked
             };
             const res = await fetchJson(API_BASE + "/cipher/pack", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(payload)
             });
+
             renderCipherReceipt("m1PackResult", res, true);
-            setInlineStatus("m1PackStatus",
-                "Hoàn tất " + res.totalParts + " mảnh / " + res.totalBytes + " B (" + res.elapsedMs + " ms)", false);
+            const whereShort = res.hostPathHint || res.relativePath || res.outputPath;
+            setInlineStatus("m1PackStatus", "Xong! Đã lưu tại: " + whereShort, false);
+
+            markStepDone("b2");
+            if (res.tcpResult && res.tcpResult.ok) markStepDone("b3");
+            if (res.multicastResult && res.multicastResult.ok) markStepDone("b4");
+
             await refreshCipherFiles();
+
+            // Auto-handoff newly created .vault to Decode card, M4, and M5
+            if (res.xorApplied && res.outputFileName) {
+                state.lastPackedVault = res.outputFileName;
+                $("m1DecodeSource").value = res.outputFileName;
+                $("m1DecodeKey").value = $("m1PackKey").value;
+                const handoff = $("m1DecodeHandoff");
+                handoff.textContent = "Tệp mới sẵn sàng giải mã: " + res.outputFileName
+                    + " (đã tự động điền khóa từ Bước 2).";
+                handoff.classList.remove("hidden");
+                const decodeCard = $("m1DecodeCard");
+                decodeCard.classList.add("pulse-ready");
+                window.setTimeout(() => decodeCard.classList.remove("pulse-ready"), 2800);
+
+                if (!state.mcMessageTouched) {
+                    $("mcMessage").value = "PHIM MOI: " + res.outputFileName + " da san sang giai ma!";
+                }
+            }
+
             refreshTcpStatus();
+            if (res.multicastResult) {
+                refreshMulticast();
+            }
+            showToast("Đã lưu: " + whereShort, false);
         } catch (err) {
             setInlineStatus("m1PackStatus", err.message, true);
         } finally {
@@ -334,15 +739,16 @@
                 body: JSON.stringify(payload)
             });
             renderCipherReceipt("m1DecodeResult", res, false);
-            const streamUrl = res.streamUrl + "?t=" + Date.now();
-            $("m1VideoWrap").classList.remove("hidden");
-            const player = $("m1VideoPlayer");
-            player.src = streamUrl;
-            player.load();
-            setInlineStatus("m1DecodeStatus",
-                (res.rmiAuthorized ? "RMI OK → " : "") + "Đã giải mã " + res.outputFileName + " (" + res.elapsedMs + " ms)", false);
+            $("m1DecodeHandoff").classList.add("hidden");
+            playVideoFile(res.outputFileName, false);
+            const whereShort = res.hostPathHint || res.relativePath || res.outputPath;
+            setInlineStatus("m1DecodeStatus", "Giải mã xong! Đã lưu tại: " + whereShort, false);
+            if (res.rmiAuthorized) {
+                markStepDone("b6");
+            }
             await refreshCipherFiles();
             refreshRmiStatus();
+            showToast("Đã giải mã & lưu: " + whereShort, false);
         } catch (err) {
             setInlineStatus("m1DecodeStatus", err.message, true);
         } finally {
@@ -358,10 +764,37 @@
 
         const head = el("div", "receipt-head");
         head.appendChild(el("span", "badge " + (res.completed ? "badge-success" : "badge-danger"),
-            isPack ? (res.xorApplied ? "ĐÃ MÃ HÓA .VAULT" : "ĐÃ GHÉP NGUYÊN TRẠNG") : "ĐÃ GIẢI MÃ .MP4"));
-        head.appendChild(el("span", "mono small", res.totalParts + " mảnh | " + res.totalBytes + " B | " + res.elapsedMs + " ms"));
+            isPack ? (res.xorApplied ? "MÃ HÓA THÀNH CÔNG" : "GHÉP NGUYÊN TRẠNG XONG") : "GIẢI MÃ THÀNH CÔNG"));
+        head.appendChild(el("span", "mono small",
+            res.totalParts.toLocaleString("vi-VN") + " mảnh | " + formatBytes(res.totalBytes) + " | " + res.elapsedMs + " ms"));
         box.appendChild(head);
 
+        // Prominent file location card
+        const locTitle = isPack
+            ? (res.xorApplied ? "Tệp mã hóa (.vault) đang nằm ở đâu?" : "Tệp sau khi chia/ghép đang nằm ở đâu?")
+            : "Tệp video đã giải mã đang nằm ở đâu?";
+        box.appendChild(buildLocationCard(res, locTitle));
+
+        // Mini pipeline chips for pack workflow
+        if (isPack && res.xorApplied) {
+            const pipe = el("div", "mini-pipeline");
+            pipe.appendChild(el("span", "pipe-chip ok",
+                "✓ 100B → .vault" + (res.throughputMBps ? (" (" + res.throughputMBps + " MB/s)") : "")));
+            if (res.tcpResult) {
+                pipe.appendChild(el("span", "pipe-chip " + (res.tcpResult.ok ? "ok" : "bad"),
+                    res.tcpResult.ok
+                        ? ("✓ TCP :9999 ACK (" + res.tcpResult.roundTripMs + " ms)")
+                        : "✕ TCP :9999 lỗi"));
+            }
+            if (res.multicastResult) {
+                pipe.appendChild(el("span", "pipe-chip " + (res.multicastResult.ok ? "ok" : "bad"),
+                    res.multicastResult.ok ? "✓ Multicast 1 gói" : "✕ Multicast lỗi"));
+            }
+            pipe.appendChild(el("span", "pipe-chip next", "→ Sẵn sàng giải mã (Bước 6)"));
+            box.appendChild(pipe);
+        }
+
+        // Compact technical stats
         const hashes = el("div", "receipt-hashes");
         const addKv = (label, val) => {
             const d = el("div");
@@ -369,36 +802,53 @@
             d.appendChild(el("code", null, val));
             hashes.appendChild(d);
         };
-        addKv("Tệp đầu ra", res.outputFileName);
         if (isPack) {
             addKv("Khớp kích thước nguồn", res.sizeMatchesSource ? "KHỚP 100%" : "LỆCH");
-            addKv("Chiến lược / Tốc độ", (res.chunkStrategy || "—")
-                + (res.throughputMBps ? " (" + res.throughputMBps + " MB/s)" : ""));
+            addKv("Chiến lược", res.chunkStrategy || "—");
             addKv("MD5 (.vault)", res.vaultMd5 || "—");
             addKv("CRC32 (.vault)", res.vaultCrc32 || "—");
-            if (res.tcpResult) {
-                addKv("TCP :9999 Log", res.tcpResult.ok ? "ACK (" + res.tcpResult.roundTripMs + " ms)" : (res.tcpResult.error || "LỖI"));
-            }
-            if (res.multicastResult) {
-                addKv("Multicast 230.0.0.1", res.multicastResult.ok ? "Đã phát 1 gói" : (res.multicastResult.error || "LỖI"));
-            }
         } else {
-            addKv("Xác thực RMI", res.rmiAuthorized ? res.rmiExactLog + " (" + res.rmiElapsedMs + " ms)" : "Bỏ qua");
+            addKv("Xác thực RMI", res.rmiAuthorized ? (res.rmiExactLog + " (" + res.rmiElapsedMs + " ms)") : "Bỏ qua");
             addKv("Khớp kích thước .vault", res.sizeMatchesInput ? "KHỚP 100%" : "LỆCH");
         }
         box.appendChild(hashes);
 
-        const dlRow = el("div", "actions-row");
-        dlRow.style.marginTop = "10px";
-        const dl = el("a", "btn btn-ghost btn-sm link-btn", "Tải " + res.outputFileName);
+        // Next-step actions
+        const actionRow = el("div", "actions-row");
+        actionRow.style.marginTop = "12px";
+        if (isPack && res.xorApplied) {
+            const decodeNow = el("button", "btn btn-success btn-sm", "Giải mã ngay tệp này →");
+            decodeNow.type = "button";
+            decodeNow.addEventListener("click", () => selectVaultForDecode(res.outputFileName, true));
+            actionRow.appendChild(decodeNow);
+        }
+        const dl = el("a", "btn btn-ghost btn-sm link-btn", "Tải về máy");
         dl.href = res.downloadUrl;
-        dlRow.appendChild(dl);
-        box.appendChild(dlRow);
+        actionRow.appendChild(dl);
+        if (isPack && res.tcpResult) {
+            const viewTcp = el("button", "btn btn-ghost btn-sm", "Xem Log TCP (M4)");
+            viewTcp.type = "button";
+            viewTcp.addEventListener("click", () => switchTab("module4"));
+            actionRow.appendChild(viewTcp);
+        }
+        if (isPack && res.multicastResult) {
+            const viewMc = el("button", "btn btn-ghost btn-sm", "Xem Multicast (M5)");
+            viewMc.type = "button";
+            viewMc.addEventListener("click", () => switchTab("module5"));
+            actionRow.appendChild(viewMc);
+        }
+        box.appendChild(actionRow);
 
+        // Raw logs neatly collapsed
         if (res.logs && res.logs.length > 0) {
-            const pre = el("pre", "code-line", res.logs.join("\n"));
-            pre.style.marginTop = "10px";
-            box.appendChild(pre);
+            const details = el("details", "advanced-box raw-log-details");
+            const summary = el("summary");
+            summary.appendChild(el("span", null, "Xem nhật ký kỹ thuật chi tiết (" + res.logs.length + " dòng)"));
+            details.appendChild(summary);
+            const body = el("div", "advanced-body");
+            body.appendChild(el("pre", "code-line", res.logs.join("\n")));
+            details.appendChild(body);
+            box.appendChild(details);
         }
     }
 
@@ -406,10 +856,16 @@
     async function refreshEmployees() {
         try {
             const data = await fetchJson(API_BASE + "/employees");
-            $("m2Meta").textContent = data.csvPath + " | " + data.count + " bản ghi | " + formatBytes(data.fileSizeBytes);
+            state.m2CsvPath = data.csvPath || "";
+            $("m2Meta").textContent = (data.csvPath || "shared_data/employee.csv")
+                + " | " + data.count + " bản ghi | " + formatBytes(data.fileSizeBytes);
             const badge = $("m2BomBadge");
             badge.className = "badge " + (data.hasBom ? "badge-success" : "badge-warn");
             badge.textContent = data.hasBom ? "UTF-8 BOM (EF BB BF)" : "CHƯA CÓ BOM";
+
+            if (data.count > 0) {
+                markStepDone("b1");
+            }
 
             const body = $("m2TableBody");
             clearNode(body);
@@ -456,7 +912,8 @@
             $("m2EmpId").value = "";
             $("m2EmpName").value = "";
             $("m2EmpShift").value = "";
-            setInlineStatus("m2AddStatus", "Đã ghi nối 1 bản ghi vào employee.csv", false);
+            setInlineStatus("m2AddStatus", "Đã lưu vào employee.csv", false);
+            markStepDone("b1");
             await refreshEmployees();
         } catch (err) {
             setInlineStatus("m2AddStatus", err.message, true);
@@ -481,7 +938,8 @@
             });
             showM2Log(res);
             $("m2RawInput").value = "";
-            setInlineStatus("m2AddStatus", "Scanner đã xử lý & ghi " + res.addedCount + " bản ghi.", false);
+            setInlineStatus("m2AddStatus", "Scanner đã ghi " + res.addedCount + " bản ghi.", false);
+            markStepDone("b1");
             await refreshEmployees();
         } catch (err) {
             setInlineStatus("m2AddStatus", err.message, true);
@@ -536,6 +994,7 @@
             state.selectedEventKey = mode;
             renderEventSourceButtons();
             renderEventsTable(result);
+            markStepDone("b5");
             setInlineStatus("slotRunStatus",
                 "Hoàn tất trong " + result.durationMs + " ms — còn lại: " + result.finalRemainingSlots, false);
         } catch (err) {
@@ -570,6 +1029,7 @@
             state.selectedEventKey = "UNSYNCHRONIZED";
             renderEventSourceButtons();
             renderEventsTable(report.threadUnsynchronized);
+            markStepDone("b5");
             setInlineStatus("slotRunStatus", "Đã hoàn tất đối chiếu 4 chế độ.", false);
         } catch (err) {
             setInlineStatus("slotRunStatus", err.message, true);
@@ -724,13 +1184,14 @@
                 : (data.startupStatus === "PORT_IN_USE_EXTERNAL" ? "dot-warn" : "dot-bad"));
 
             const stateText = data.running
-                ? "Đang chạy (Embedded)"
+                ? "Đang chạy"
                 : (data.startupStatus === "PORT_IN_USE_EXTERNAL"
-                    ? "Cổng ngoài đang chạy"
+                    ? "Cổng ngoài"
                     : data.startupStatus);
 
             $("tcpHeaderLabel").textContent = "TCP :" + data.port + " — " + (data.running ? "Online" : stateText);
             $("logCountPill").textContent = data.logFileName + ": " + data.totalLines + " dòng";
+            state.m4LogPath = data.logFilePath || "";
 
             $("metaRunning").textContent = stateText;
             $("metaEndpoint").textContent = data.clientHost + ":" + data.port;
@@ -760,8 +1221,12 @@
             select.appendChild(opt);
         });
 
+        const preferred = state.lastPackedVault || "sample_cinevault.vault";
         if (previous && Array.from(select.options).some(o => o.value === previous)) {
             select.value = previous;
+        } else if (files.some(f => f.name === preferred)) {
+            select.value = preferred;
+            onSharedFileChange();
         }
     }
 
@@ -775,9 +1240,12 @@
             $("tcpVaultCrc32").value = "";
             $("tcpVaultMd5").placeholder = "Server sẽ tự tính MD5 từ shared_data";
             $("tcpVaultCrc32").placeholder = "Server sẽ tự tính CRC32 từ shared_data";
+            $("tcpManualHint").textContent = "Tự tính từ shared_data/" + select.value;
         } else {
             $("tcpVaultMd5").placeholder = "Tự tính nếu chọn tệp trong shared_data";
             $("tcpVaultCrc32").placeholder = "VD: a1b2c3d4";
+            $("tcpManualHint").textContent = "Đang nhập thủ công";
+            $("tcpManualMeta").open = true;
         }
     }
 
@@ -788,6 +1256,8 @@
         $("tcpFileName").value = file.name;
         $("tcpSizeBytes").value = String(file.size);
         $("tcpVaultMd5").value = "";
+        $("tcpManualHint").textContent = "Tệp cục bộ: " + file.name;
+        $("tcpManualMeta").open = true;
         if (file.size <= 50 * 1024 * 1024) {
             try {
                 const buf = await file.arrayBuffer();
@@ -830,6 +1300,9 @@
                     ? "Server đã xác nhận ACK (" + result.roundTripMs + " ms)."
                     : (result.errorMessage || "Server trả về NACK."),
                 !result.acknowledged);
+            if (result.acknowledged) {
+                markStepDone("b3");
+            }
             refreshTcpStatus();
             refreshLogs();
         } catch (err) {
@@ -862,6 +1335,7 @@
     async function refreshLogs() {
         try {
             const data = await fetchJson(API_BASE + "/tcp-log/logs?limit=200");
+            state.m4LogPath = data.logFilePath || state.m4LogPath;
             $("logFileMeta").textContent = data.logFilePath
                 + " | " + data.totalLines + " dòng | " + formatBytes(data.fileSizeBytes);
             $("logCountPill").textContent = "server_log.txt: " + data.totalLines + " dòng";
@@ -936,7 +1410,8 @@
     }
 
     async function sendMulticast() {
-        const msg = $("mcMessage").value.trim() || "PHIM MOI: Teaser_4K.vault da san sang giai ma!";
+        const msg = $("mcMessage").value.trim()
+            || ("PHIM MOI: " + (state.lastPackedVault || "sample_cinevault.vault") + " da san sang giai ma!");
         const raw = await tcpCommand("MC_SEND|" + msg);
         const firstLine = raw.split("\n")[0] || "";
         const kv = parseKv(firstLine);
@@ -946,6 +1421,7 @@
             box.classList.add("ok");
             box.textContent = "Đã phát " + kv.packets + " DatagramPacket (" + kv.bytes + " bytes) tới "
                 + kv.group + " trong " + kv.durationMs + " ms — \"" + kv.message + "\"";
+            markStepDone("b4");
         } else {
             box.classList.add("bad");
             box.textContent = raw;
@@ -1039,14 +1515,18 @@
         const raw = await tcpCommand("RMI_HELLO");
         const box = $("rmiHelloResult");
         box.classList.remove("hidden", "ok", "bad");
-        box.classList.add(raw.startsWith("OK|RMI_HELLO") ? "ok" : "bad");
+        const ok = raw.startsWith("OK|RMI_HELLO");
+        box.classList.add(ok ? "ok" : "bad");
         box.textContent = raw;
+        if (ok) {
+            markStepDone("b6");
+        }
         await refreshRmiStatus();
         await loadRmiLogs();
     }
 
     async function callRmiVerify() {
-        const fileName = $("rmiVerifyFile").value || "sample_cinevault.vault";
+        const fileName = $("rmiVerifyFile").value || state.lastPackedVault || "sample_cinevault.vault";
         const chunkSize = Number($("rmiVerifyChunkSize").value) || 65536;
         const btn = $("btnRmiVerify");
         btn.disabled = true;
@@ -1224,17 +1704,52 @@
     /* ==================== INIT ==================== */
     function init() {
         initTabs();
+        syncWorkflowBar();
 
         // Module 1
         $("btnM1RefreshFiles").addEventListener("click", refreshCipherFiles);
+        $("btnCopySharedDir").addEventListener("click", () => {
+            const target = state.storageMode === "DOCKER_MOUNT"
+                ? (state.hostSharedDataDir || "shared_data/")
+                : (state.sharedDataDir || "shared_data/");
+            copyText(target, $("btnCopySharedDir"));
+        });
+        $("btnM1CleanTemp").addEventListener("click", handleCleanTempDirs);
         $("btnM1Upload").addEventListener("click", handleM1Upload);
         $("btnM1Pack").addEventListener("click", handleM1Pack);
         $("btnM1Decode").addEventListener("click", handleM1Decode);
+        $("m1PackMode").addEventListener("change", syncPackModeUi);
+        $("m1PackSource").addEventListener("change", () => {
+            const picked = $("m1PackSource").value;
+            const suggested = guessModeForFileName(picked);
+            if (suggested === "binary" || suggested === "pack") {
+                $("m1PackMode").value = suggested;
+            }
+            syncPackModeUi();
+        });
+        $("m1PackOutput").addEventListener("input", updateChunkStrategyUi);
+        $("m1ChunkStrategy").addEventListener("change", updateChunkStrategyUi);
+        $("m1FileSearch").addEventListener("input", () => {
+            state.fileSearch = $("m1FileSearch").value.trim();
+            renderM1FilesTable();
+        });
+        document.querySelectorAll("#m1FileFilters .seg-btn").forEach(btn => {
+            btn.addEventListener("click", () => {
+                state.fileFilter = btn.dataset.filter || "all";
+                document.querySelectorAll("#m1FileFilters .seg-btn").forEach(b => {
+                    b.classList.toggle("active", b === btn);
+                });
+                renderM1FilesTable();
+            });
+        });
 
         // Module 2
         $("m2EmployeeForm").addEventListener("submit", handleM2AddForm);
         $("btnM2AddRaw").addEventListener("click", handleM2AddRaw);
         $("btnM2Refresh").addEventListener("click", refreshEmployees);
+        $("btnCopyM2Path").addEventListener("click", () => {
+            copyText(state.m2CsvPath || "shared_data/employee.csv", $("btnCopyM2Path"));
+        });
 
         // Module 3
         $("btnRunUnsync").addEventListener("click", () => runSingleSimulation("UNSYNCHRONIZED"));
@@ -1251,6 +1766,9 @@
         });
         $("btnLogRefresh").addEventListener("click", refreshLogs);
         $("btnLogClear").addEventListener("click", clearDemoLogs);
+        $("btnCopyLogPath").addEventListener("click", () => {
+            copyText(state.m4LogPath || "shared_data/server_log.txt", $("btnCopyLogPath"));
+        });
         $("liveLogAuto").addEventListener("change", () => {
             if ($("liveLogAuto").checked) startLogPolling();
             else stopLogPolling();
@@ -1262,6 +1780,9 @@
         $("btnMcRefresh").addEventListener("click", refreshMulticast);
         $("btnMcClear").addEventListener("click", () => runMcCmd("MC_CLEAR"));
         $("btnMcSend").addEventListener("click", sendMulticast);
+        $("mcMessage").addEventListener("input", () => {
+            state.mcMessageTouched = true;
+        });
 
         // Module 6
         $("btnRmiHello").addEventListener("click", callRmiHello);
@@ -1282,7 +1803,9 @@
         $("bwPayload").addEventListener("input", updateBandwidthCalc);
 
         // Initial load
+        syncPackModeUi();
         refreshCipherFiles();
+        refreshEmployees();
         refreshTcpStatus();
         refreshMulticast();
         refreshRmiStatus();

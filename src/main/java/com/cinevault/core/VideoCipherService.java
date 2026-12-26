@@ -1322,13 +1322,14 @@ public class VideoCipherService {
                     "Refusing to delete temp directory because tempRootDir target changed: " + tempRootDir
             );
         }
-        if (record.tempRootFileKey != null && !Objects.equals(record.tempRootFileKey, rootAttrs.fileKey())) {
-            throw new IllegalArgumentException(
-                    "Refusing to delete temp directory because tempRootDir was replaced (fileKey mismatch): "
-                            + tempRootDir
-            );
-        }
-        if (record.tempRootCreationTime != null
+        if (record.tempRootFileKey != null) {
+            if (!Objects.equals(record.tempRootFileKey, rootAttrs.fileKey())) {
+                throw new IllegalArgumentException(
+                        "Refusing to delete temp directory because tempRootDir was replaced (fileKey mismatch): "
+                                + tempRootDir
+                );
+            }
+        } else if (record.tempRootCreationTime != null
                 && !Objects.equals(record.tempRootCreationTime, rootAttrs.creationTime())) {
             throw new IllegalArgumentException(
                     "Refusing to delete temp directory because tempRootDir was replaced (creationTime mismatch): "
@@ -1353,12 +1354,13 @@ public class VideoCipherService {
                             + normalizedRunDir
             );
         }
-        if (record.fileKey != null && !Objects.equals(record.fileKey, dirAttrs.fileKey())) {
-            throw new IllegalArgumentException(
-                    "Refusing to delete replaced temp directory (fileKey mismatch): " + normalizedRunDir
-            );
-        }
-        if (record.creationTime != null && !Objects.equals(record.creationTime, dirAttrs.creationTime())) {
+        if (record.fileKey != null) {
+            if (!Objects.equals(record.fileKey, dirAttrs.fileKey())) {
+                throw new IllegalArgumentException(
+                        "Refusing to delete replaced temp directory (fileKey mismatch): " + normalizedRunDir
+                );
+            }
+        } else if (record.creationTime != null && !Objects.equals(record.creationTime, dirAttrs.creationTime())) {
             throw new IllegalArgumentException(
                     "Refusing to delete replaced temp directory (creationTime mismatch): " + normalizedRunDir
             );
@@ -2023,6 +2025,7 @@ public class VideoCipherService {
                             : service.resolveDefaultReconstructedPath(normalizedInput);
                     TransferResult result = service.splitAndMergeFile(normalizedInput, target, keepParts);
                     out.println(result.formatLogs());
+                    out.println("[SAVED] File dau ra da luu tai: " + result.getOutputPath().toAbsolutePath().normalize());
                     long mismatch = Files.mismatch(normalizedInput, result.getOutputPath());
                     out.println("[VERIFY] Files.mismatch(source, output)=" + mismatch);
                     if (mismatch != -1L) {
@@ -2037,6 +2040,7 @@ public class VideoCipherService {
                             : service.resolveDefaultVaultPath(normalizedInput);
                     TransferResult result = service.packVideoToVault(normalizedInput, target, key, keepParts);
                     out.println(result.formatLogs());
+                    out.println("[SAVED] File .vault da luu tai: " + result.getOutputPath().toAbsolutePath().normalize());
                     long mismatch = Files.mismatch(normalizedInput, result.getOutputPath());
                     out.println("[VERIFY] Files.mismatch(source, vault)=" + mismatch);
                 }
@@ -2047,6 +2051,7 @@ public class VideoCipherService {
                             : service.resolveDefaultDecodedPath(normalizedInput);
                     DecodeResult result = service.decodeVaultToVideo(normalizedInput, target, key);
                     out.println(result.formatLogs());
+                    out.println("[SAVED] File da giai ma luu tai: " + result.getOutputPath().toAbsolutePath().normalize());
                 }
                 case "roundtrip-video" -> {
                     Path normalizedInput = validateReadableSource(inputPath);
@@ -2066,8 +2071,10 @@ public class VideoCipherService {
 
                     TransferResult packResult = service.packVideoToVault(normalizedInput, vaultPath, key, keepParts);
                     out.println(packResult.formatLogs());
+                    out.println("[SAVED] File .vault da luu tai: " + packResult.getOutputPath().toAbsolutePath().normalize());
                     DecodeResult decodeResult = service.decodeVaultToVideo(vaultPath, decodedPath, key);
                     out.println(decodeResult.formatLogs());
+                    out.println("[SAVED] File da giai ma luu tai: " + decodeResult.getOutputPath().toAbsolutePath().normalize());
                     long vaultMismatch = Files.mismatch(normalizedInput, vaultPath);
                     long decodedMismatch = Files.mismatch(normalizedInput, decodedPath);
                     out.println("[VERIFY] Files.mismatch(source, vault)=" + vaultMismatch);
