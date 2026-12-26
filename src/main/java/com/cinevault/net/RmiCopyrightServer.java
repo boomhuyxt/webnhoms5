@@ -5,10 +5,13 @@ import java.rmi.registry.LocateRegistry;
 import java.rmi.registry.Registry;
 import java.rmi.server.ExportException;
 import java.rmi.server.UnicastRemoteObject;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
@@ -27,6 +30,7 @@ public class RmiCopyrightServer extends UnicastRemoteObject implements Copyright
 
     private static final CopyOnWriteArrayList<String> SERVER_LOGS = new CopyOnWriteArrayList<>();
     private static final AtomicLong CALL_COUNT = new AtomicLong(0);
+    private static final AtomicLong EXTERNAL_CALL_COUNT = new AtomicLong(0);
 
     private static volatile RmiCopyrightServer embeddedInstance;
 
@@ -51,6 +55,36 @@ public class RmiCopyrightServer extends UnicastRemoteObject implements Copyright
         return REMOTE_CALLED_MESSAGE + " | node=" + nodeName + " | call=#" + count + " | time=" + now;
     }
 
+    @Override
+    public String verifyVideoHash(byte[] chunk) throws RemoteException {
+        if (chunk == null) {
+            throw new RemoteException("Du lieu chunk kiem tra hash khong duoc null");
+        }
+        long startNanos = System.nanoTime();
+        String sha256Hex = computeSha256Hex(chunk);
+        double elapsedMs = Math.round(((System.nanoTime() - startNanos) / 1_000_000.0) * 1000.0) / 1000.0;
+        long count = CALL_COUNT.incrementAndGet();
+        String now = TIME_FMT.format(Instant.now());
+        String summary = "HASH_OK | node=" + nodeName
+                + " | bytes=" + chunk.length
+                + " | sha256=" + sha256Hex
+                + " | elapsedMs=" + elapsedMs
+                + " | call=#" + count
+                + " | time=" + now;
+        System.out.println("[RMI][" + nodeName + "] verifyVideoHash(" + chunk.length + "B) -> " + sha256Hex);
+        recordLog("[" + now + "][#" + count + "][" + nodeName + "] verifyVideoHash " + chunk.length + "B -> " + sha256Hex);
+        return summary;
+    }
+
+    public static String computeSha256Hex(byte[] data) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(md.digest(data));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Khong tim thay thuat toan SHA-256", e);
+        }
+    }
+
     public String getNodeName() {
         return nodeName;
     }
@@ -60,12 +94,23 @@ public class RmiCopyrightServer extends UnicastRemoteObject implements Copyright
     }
 
     public static long getCallCount() {
-        return CALL_COUNT.get();
+        return Math.max(CALL_COUNT.get(), EXTERNAL_CALL_COUNT.get());
     }
 
     public static void clearLogs() {
         SERVER_LOGS.clear();
         CALL_COUNT.set(0);
+        EXTERNAL_CALL_COUNT.set(0);
+    }
+
+    /**
+     * Ghi nhan log phia client khi goi RMI server chay o container/tien trinh tach biet
+     * de Web Dashboard van hien thi "Server đã được gọi từ xa".
+     */
+    public static void recordExternalLog(String line) {
+        long count = EXTERNAL_CALL_COUNT.incrementAndGet();
+        String now = TIME_FMT.format(Instant.now());
+        recordLog("[" + now + "][remote-#" + count + "] " + line);
     }
 
     public static synchronized boolean isEmbeddedRunning() {
@@ -98,23 +143,37 @@ public class RmiCopyrightServer extends UnicastRemoteObject implements Copyright
     }
 
     /**
-     * Tra cuu stub tu RMI Registry va goi ham tu xa sayHello().
+     * Tra cuu stub tu RMI Registry (co tuy chon tu khoi chay embedded neu host cuc bo).
      */
-    public static String callRemoteSayHello(String host, int port, boolean autoStartEmbedded) throws Exception {
-        CopyrightRemoteService stub;
+    public static CopyrightRemoteService lookupStub(String host, int port, boolean autoStartEmbedded) throws Exception {
         try {
             Registry registry = LocateRegistry.getRegistry(host, port);
-            stub = (CopyrightRemoteService) registry.lookup(CopyrightRemoteService.SERVICE_NAME);
+            return (CopyrightRemoteService) registry.lookup(CopyrightRemoteService.SERVICE_NAME);
         } catch (Exception firstError) {
             if (autoStartEmbedded && isLocalHost(host)) {
                 startEmbedded(port, "RMI-Master-Node");
                 Registry registry = LocateRegistry.getRegistry(host, port);
-                stub = (CopyrightRemoteService) registry.lookup(CopyrightRemoteService.SERVICE_NAME);
-            } else {
-                throw firstError;
+                return (CopyrightRemoteService) registry.lookup(CopyrightRemoteService.SERVICE_NAME);
             }
+            throw firstError;
         }
+    }
+
+    /**
+     * Tra cuu stub tu RMI Registry va goi ham tu xa sayHello().
+     */
+    public static String callRemoteSayHello(String host, int port, boolean autoStartEmbedded) throws Exception {
+        CopyrightRemoteService stub = lookupStub(host, port, autoStartEmbedded);
         return stub.sayHello();
+    }
+
+    /**
+     * Tra cuu stub tu RMI Registry va goi ham tu xa verifyVideoHash(byte[] chunk).
+     */
+    public static String callRemoteVerifyVideoHash(String host, int port, byte[] chunk, boolean autoStartEmbedded)
+            throws Exception {
+        CopyrightRemoteService stub = lookupStub(host, port, autoStartEmbedded);
+        return stub.verifyVideoHash(chunk);
     }
 
     public static boolean isRegistryReachable(String host, int port) {
@@ -127,6 +186,14 @@ public class RmiCopyrightServer extends UnicastRemoteObject implements Copyright
         }
     }
 
+    public static String resolveEnvRmiHost() {
+        return envOrDefault("RMI_HOST", "127.0.0.1");
+    }
+
+    public static int resolveEnvRmiPort() {
+        return envIntOrDefault("RMI_PORT", CopyrightRemoteService.DEFAULT_PORT);
+    }
+
     private static void recordLog(String line) {
         SERVER_LOGS.add(0, line);
         while (SERVER_LOGS.size() > MAX_LOGS) {
@@ -135,7 +202,7 @@ public class RmiCopyrightServer extends UnicastRemoteObject implements Copyright
     }
 
     private static boolean isLocalHost(String host) {
-        return "localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host) || "::1".equals(host);
+        return "localhost".equalsIgnoreCase(host) || "127.0.0.1".equalsIgnoreCase(host) || "::1".equals(host);
     }
 
     private static String envOrDefault(String key, String fallback) {

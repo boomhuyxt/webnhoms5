@@ -13,9 +13,14 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -163,6 +168,10 @@ public class M56TcpControlServer {
                 }
                 case "RMI_STATUS" -> handleRmiStatus();
                 case "RMI_HELLO" -> handleRmiHello();
+                case "RMI_VERIFY" -> handleRmiVerify(
+                        parts.length > 1 ? parts[1].trim() : "",
+                        parts.length > 2 ? parseIntSafe(parts[2].trim(), 65536) : 65536
+                );
                 case "RMI_LOGS" -> handleRmiLogs();
                 case "RMI_CLEAR" -> {
                     RmiCopyrightServer.clearLogs();
@@ -188,6 +197,7 @@ public class M56TcpControlServer {
                 "  MC_CLEAR           - Xoa log Multicast",
                 "  RMI_STATUS         - Xem trang thai RMI Registry",
                 "  RMI_HELLO          - Goi tu xa stub.sayHello()",
+                "  RMI_VERIFY|<f>|<s> - Chia file trong shared_data va goi verifyVideoHash song song",
                 "  RMI_LOGS           - Xem log RMI server",
                 "  RMI_CLEAR          - Xoa log RMI",
                 "  QUIT               - Dong ket noi TCP"
@@ -273,10 +283,98 @@ public class M56TcpControlServer {
         long start = System.nanoTime();
         String response = RmiCopyrightServer.callRemoteSayHello(rmiHost, rmiPort, autoStartRmi);
         double elapsedMs = Math.round(((System.nanoTime() - start) / 1_000_000.0) * 100.0) / 100.0;
+        if (!RmiCopyrightServer.isEmbeddedRunning()) {
+            RmiCopyrightServer.recordExternalLog(response);
+        }
         return "OK|RMI_HELLO|endpoint=" + rmiHost + ":" + rmiPort
                 + "|elapsedMs=" + elapsedMs
                 + "|exactLog=" + RmiCopyrightServer.REMOTE_CALLED_MESSAGE
                 + "\nRESPONSE|" + sanitizeLine(response);
+    }
+
+    private String handleRmiVerify(String requestedFile, int rawChunkSize) throws Exception {
+        String fileName = requestedFile.isBlank() ? "sample_cinevault.vault" : requestedFile;
+        Path target = resolveSafeSharedFile(fileName);
+        long fileSize = Files.size(target);
+        int chunkSize = Math.max(1024, Math.min(rawChunkSize, 1_048_576));
+        byte[] allBytes = Files.readAllBytes(target);
+
+        List<byte[]> chunks = new ArrayList<>();
+        if (allBytes.length == 0) {
+            chunks.add(new byte[0]);
+        } else {
+            int maxChunks = 64;
+            int effectiveChunkSize = Math.max(chunkSize, (int) Math.ceil(allBytes.length / (double) maxChunks));
+            for (int offset = 0; offset < allBytes.length; offset += effectiveChunkSize) {
+                int end = Math.min(allBytes.length, offset + effectiveChunkSize);
+                chunks.add(Arrays.copyOfRange(allBytes, offset, end));
+            }
+        }
+
+        String rmiHost = envOrDefault("RMI_HOST", "127.0.0.1");
+        int rmiPort = envIntOrDefault("RMI_PORT", CopyrightRemoteService.DEFAULT_PORT);
+        CopyrightRemoteService stub = RmiCopyrightServer.lookupStub(rmiHost, rmiPort, autoStartRmi);
+        String fullSha256 = RmiCopyrightServer.computeSha256Hex(allBytes);
+
+        int workerCount = Math.min(4, Math.max(1, chunks.size()));
+        ExecutorService pool = Executors.newFixedThreadPool(workerCount);
+        long startNanos = System.nanoTime();
+        List<String> chunkResults = new ArrayList<>(chunks.size());
+        try {
+            List<Future<String>> futures = new ArrayList<>(chunks.size());
+            for (int i = 0; i < chunks.size(); i++) {
+                final int idx = i;
+                final byte[] chunk = chunks.get(i);
+                futures.add(pool.submit(() -> {
+                    String localHash = RmiCopyrightServer.computeSha256Hex(chunk);
+                    String remoteResp = stub.verifyVideoHash(chunk);
+                    boolean matched = remoteResp.contains("sha256=" + localHash);
+                    return "CHUNK|" + (idx + 1)
+                            + "|bytes=" + chunk.length
+                            + "|matched=" + matched
+                            + "|sha256=" + localHash
+                            + "|worker=" + sanitizeLine(remoteResp);
+                }));
+            }
+            for (Future<String> future : futures) {
+                chunkResults.add(future.get());
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        double elapsedMs = Math.round(((System.nanoTime() - startNanos) / 1_000_000.0) * 100.0) / 100.0;
+        boolean allMatched = chunkResults.stream().allMatch(line -> line.contains("|matched=true|"));
+        if (!RmiCopyrightServer.isEmbeddedRunning()) {
+            RmiCopyrightServer.recordExternalLog("verifyVideoHash batch file=" + fileName
+                    + " chunks=" + chunks.size() + " matched=" + allMatched + " fullSha256=" + fullSha256);
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("OK|RMI_VERIFY|endpoint=").append(rmiHost).append(':').append(rmiPort)
+                .append("|file=").append(sanitizeLine(fileName))
+                .append("|fileBytes=").append(fileSize)
+                .append("|chunks=").append(chunks.size())
+                .append("|workers=").append(workerCount)
+                .append("|allMatched=").append(allMatched)
+                .append("|fullSha256=").append(fullSha256)
+                .append("|elapsedMs=").append(elapsedMs);
+        for (String line : chunkResults) {
+            sb.append('\n').append(line);
+        }
+        return sb.toString();
+    }
+
+    private static Path resolveSafeSharedFile(String fileName) {
+        if (fileName == null || fileName.isBlank()
+                || fileName.contains("/") || fileName.contains("\\") || fileName.contains("..")) {
+            throw new IllegalArgumentException("Ten tep trong shared_data khong hop le");
+        }
+        Path baseDir = TcpKeyLogServer.resolveSharedDataDir().toAbsolutePath().normalize();
+        Path resolved = baseDir.resolve(fileName).normalize();
+        if (!resolved.startsWith(baseDir) || !Files.isRegularFile(resolved)) {
+            throw new IllegalArgumentException("Khong tim thay tep trong shared_data: " + fileName);
+        }
+        return resolved;
     }
 
     private String handleRmiLogs() {

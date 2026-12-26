@@ -1,0 +1,13 @@
+# Maven build output
+target/
+
+# IDE & OS temporary files
+.vscode/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Runtime temporary directories & logs
+shared_data/tmp/
+*.log

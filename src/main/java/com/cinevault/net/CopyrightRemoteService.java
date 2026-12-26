@@ -15,4 +15,10 @@ public interface CopyrightRemoteService extends Remote {
      * Xac thuc ban quyen tu xa. Server in va tra ve thong bao "Server đã được gọi từ xa".
      */
     String sayHello() throws RemoteException;
+
+    /**
+     * Mo rong Chu de 5 (Muc 5): Kiem tra tinh toan ven (SHA-256) cho mot manh du lieu video/vault
+     * de gia lap mo hinh tinh toan phan tan song song tren nhieu Worker Node.
+     */
+    String verifyVideoHash(byte[] chunk) throws RemoteException;
 }

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>CineVault Transfer — Module 3 &amp; Module 4</title>
+    <title>CineVault Transfer — Hệ thống Mã hóa, Đóng gói &amp; Truyền tải Phim Phân tán</title>
     <link rel="stylesheet" href="css/cinevault.css">
 </head>
 <body>
@@ -13,36 +13,293 @@
             <div class="brand-mark" aria-hidden="true">CV</div>
             <div>
                 <h1>CineVault Transfer</h1>
-                <p class="subtitle">Hệ thống Mã hóa, Đóng gói &amp; Truyền tải Phim Phân tán — Thành viên 2 (Concurrency &amp; TCP)</p>
+                <p class="subtitle">Hệ thống Mã hóa, Đóng gói &amp; Truyền tải Phim Phân tán — 6 Module Đề Chẵn &amp; Thực nghiệm Chủ đề 5</p>
             </div>
         </div>
         <div class="status-pills">
             <div class="pill" id="tcpHeaderPill">
                 <span class="dot dot-muted" id="tcpHeaderDot"></span>
-                <span id="tcpHeaderLabel">TCP :9999 — đang kiểm tra...</span>
+                <span id="tcpHeaderLabel">TCP :9999 — kiểm tra...</span>
+            </div>
+            <div class="pill" id="mcHeaderPill">
+                <span class="dot dot-muted" id="mcHeaderDot"></span>
+                <span id="mcHeaderLabel">Multicast 230.0.0.1:4446</span>
+            </div>
+            <div class="pill" id="rmiHeaderPill">
+                <span class="dot dot-muted" id="rmiHeaderDot"></span>
+                <span id="rmiHeaderLabel">RMI :1099 — kiểm tra...</span>
             </div>
             <div class="pill pill-mono" id="logCountPill">server_log.txt: — dòng</div>
         </div>
     </header>
 
     <nav class="tab-bar" role="tablist" aria-label="Chọn module thực hành">
-        <button class="tab-btn active" role="tab" aria-selected="true" data-tab="module3" id="tabBtnModule3">
-            <span class="tab-code">Module 3</span>
-            <span>Suất tải &amp; Synchronization</span>
+        <button class="tab-btn active" role="tab" aria-selected="true" data-tab="module1" id="tabBtnModule1">
+            <span class="tab-code">M1</span>
+            <span>Đóng gói &amp; Giải mã</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="module2" id="tabBtnModule2">
+            <span class="tab-code">M2</span>
+            <span>Nhân sự CSV</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="module3" id="tabBtnModule3">
+            <span class="tab-code">M3</span>
+            <span>Suất tải (Sync)</span>
         </button>
         <button class="tab-btn" role="tab" aria-selected="false" data-tab="module4" id="tabBtnModule4">
-            <span class="tab-code">Module 4</span>
-            <span>TCP Key &amp; Live Log</span>
+            <span class="tab-code">M4</span>
+            <span>TCP Key &amp; Log</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="module5" id="tabBtnModule5">
+            <span class="tab-code">M5</span>
+            <span>Multicast Alert</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="module6" id="tabBtnModule6">
+            <span class="tab-code">M6</span>
+            <span>Java RMI</span>
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="topic5" id="tabBtnTopic5">
+            <span class="tab-code">CĐ5</span>
+            <span>Đo đạc Chủ đề 5</span>
         </button>
     </nav>
 
     <main>
-        <!-- ==================== MODULE 3 ==================== -->
-        <section class="tab-panel active" id="panel-module3" role="tabpanel" aria-labelledby="tabBtnModule3">
+        <!-- ==================== MODULE 1 ==================== -->
+        <section class="tab-panel active" id="panel-module1" role="tabpanel" aria-labelledby="tabBtnModule1">
             <div class="card">
                 <div class="card-header">
                     <div>
-                        <h2>Cấp phát Suất tải / Xem trước Phim Giới hạn</h2>
+                        <h2>Module 1: Đóng gói &amp; Giải mã Video Phim (<code>.mp4</code> &harr; <code>.vault</code>)</h2>
+                        <p class="muted">
+                            Sử dụng <code>VideoCipherService</code> (TV1): đọc tuần tự khối chính xác <code>byte[100]</code>, biến đổi XOR với khóa bí mật sang <code>.part1..partN</code> rồi ghép thành tệp <code>.vault</code>. Khi giải mã, hệ thống bắt buộc gọi xác thực <code>RMI sayHello()</code> (Bước 6) trước khi giải mã ngược về <code>decoded_*.mp4</code>.
+                        </p>
+                    </div>
+                    <button class="btn btn-ghost btn-sm" id="btnM1RefreshFiles">Làm mới kho tệp</button>
+                </div>
+
+                <div class="form-row">
+                    <label class="field">
+                        <span>Tải tệp mới lên <code>shared_data/</code> (tối đa 100 MB)</span>
+                        <input type="file" id="m1UploadInput" accept=".mp4,.mkv,.webm,.vault,.png,.jpg,.pdf">
+                    </label>
+                    <div class="field">
+                        <span>Thao tác tải lên</span>
+                        <div class="actions-row">
+                            <button type="button" class="btn btn-ghost" id="btnM1Upload">Upload vào shared_data</button>
+                            <span class="inline-status" id="m1UploadStatus"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="split-2 section-gap">
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <span class="badge badge-warn">Bước 2 — Người gửi</span>
+                            <h3>Chia 100 byte &amp; Đóng gói <code>.vault</code></h3>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <label class="field">
+                            <span>Tệp nguồn trong <code>shared_data/</code></span>
+                            <select id="m1PackSource"></select>
+                        </label>
+                        <label class="field">
+                            <span>Chế độ xử lý</span>
+                            <select id="m1PackMode">
+                                <option value="pack">Mã hóa XOR sang .vault (Video)</option>
+                                <option value="binary">Chia/ghép nguyên trạng (PNG/PDF/Binary)</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="form-row">
+                        <label class="field">
+                            <span>Khóa bí mật (<code>SECRET_KEY</code>)</span>
+                            <input type="text" id="m1PackKey" value="SECRET_KEY" class="mono">
+                        </label>
+                        <label class="field">
+                            <span>Tên tệp đầu ra (tùy chọn)</span>
+                            <input type="text" id="m1PackOutput" placeholder="Tự đặt <ten>.vault hoặc reconstructed_*" class="mono">
+                        </label>
+                    </div>
+                    <label class="check-row neutral">
+                        <input type="checkbox" id="m1AutoTcp" checked>
+                        <span>Sau khi đóng gói, tự động gửi Key + Checksum qua TCP <code>:9999</code> (Module 4)</span>
+                    </label>
+                    <label class="check-row neutral">
+                        <input type="checkbox" id="m1AutoMulticast" checked>
+                        <span>Phát thông báo Multicast tới <code>230.0.0.1:4446</code> báo phim mới sẵn sàng (Module 5)</span>
+                    </label>
+                    <div class="actions-row">
+                        <button type="button" class="btn btn-primary" id="btnM1Pack">Đóng gói 100 byte &rarr; .vault</button>
+                        <span class="inline-status" id="m1PackStatus"></span>
+                    </div>
+                    <div id="m1PackResult" class="receipt hidden"></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <span class="badge badge-success">Bước 6 — Người nhận</span>
+                            <h3>Xác thực RMI &amp; Giải mã về <code>.mp4</code></h3>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <label class="field">
+                            <span>Tệp <code>.vault</code> trong <code>shared_data/</code></span>
+                            <select id="m1DecodeSource"></select>
+                        </label>
+                        <label class="field">
+                            <span>Khóa giải mã (<code>SECRET_KEY</code>)</span>
+                            <input type="text" id="m1DecodeKey" value="SECRET_KEY" class="mono">
+                        </label>
+                    </div>
+                    <label class="field" style="margin-bottom:10px">
+                        <span>Tên tệp đầu ra (tùy chọn)</span>
+                        <input type="text" id="m1DecodeOutput" placeholder="Tự đặt decoded_<ten>.mp4" class="mono">
+                    </label>
+                    <label class="check-row neutral">
+                        <input type="checkbox" id="m1RequireRmi" checked>
+                        <span>Bắt buộc gọi từ xa <code>CopyrightService.sayHello()</code> qua Java RMI trước khi giải mã</span>
+                    </label>
+                    <div class="actions-row">
+                        <button type="button" class="btn btn-success" id="btnM1Decode">Xác thực RMI &amp; Giải mã Video</button>
+                        <span class="inline-status" id="m1DecodeStatus"></span>
+                    </div>
+                    <div id="m1DecodeResult" class="receipt hidden"></div>
+                    <div id="m1VideoWrap" class="hidden">
+                        <div class="meta-label" style="margin-top:12px">Phát trực tiếp video sau khi giải mã</div>
+                        <div class="video-shell">
+                            <video id="m1VideoPlayer" controls preload="metadata"></video>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h3>Kho tệp dùng chung (<code>shared_data/</code>)</h3>
+                        <p class="muted small mono" id="m1SharedDirLabel">Đang tải...</p>
+                    </div>
+                </div>
+                <div class="table-wrap scroll-y">
+                    <table class="data-table compact">
+                        <thead>
+                            <tr>
+                                <th>Tên tệp</th>
+                                <th>Loại</th>
+                                <th class="num">Kích thước</th>
+                                <th>Số mảnh (100B)</th>
+                                <th>Hành động</th>
+                            </tr>
+                        </thead>
+                        <tbody id="m1FilesBody">
+                            <tr><td colspan="5" class="muted">Đang tải danh sách tệp...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== MODULE 2 ==================== -->
+        <section class="tab-panel" id="panel-module2" role="tabpanel" aria-labelledby="tabBtnModule2">
+            <div class="split-2">
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h2>Module 2: Quản lý Nhân sự Kho Phim (CSV)</h2>
+                            <p class="muted">
+                                Dùng <code>EmployeeCsvService</code> (<code>Scanner</code> + <code>PrintWriter</code> + <code>OutputStreamWriter</code> UTF-8 kèm BOM <code>EF BB BF</code>) xuất tệp <code>employee.csv</code> mở chuẩn tiếng Việt trong Excel.
+                            </p>
+                        </div>
+                        <span id="m2BomBadge" class="badge badge-info">UTF-8 BOM</span>
+                    </div>
+
+                    <form id="m2EmployeeForm">
+                        <div class="form-row">
+                            <label class="field">
+                                <span>Mã NV</span>
+                                <input type="text" id="m2EmpId" placeholder="VD: NV003" required>
+                            </label>
+                            <label class="field">
+                                <span>Họ tên</span>
+                                <input type="text" id="m2EmpName" placeholder="VD: Trần Minh Anh" required>
+                            </label>
+                        </div>
+                        <div class="form-row">
+                            <label class="field">
+                                <span>Vai trò</span>
+                                <select id="m2EmpRole">
+                                    <option value="Biên tập">Biên tập</option>
+                                    <option value="Kỹ thuật">Kỹ thuật</option>
+                                    <option value="Kiểm duyệt">Kiểm duyệt</option>
+                                </select>
+                            </label>
+                            <label class="field">
+                                <span>Ca trực</span>
+                                <input type="text" id="m2EmpShift" placeholder="VD: Ca sáng (08:00-12:00)" required>
+                            </label>
+                        </div>
+                        <div class="actions-row">
+                            <button type="submit" class="btn btn-primary" id="btnM2Add">Thêm vào employee.csv</button>
+                            <span class="inline-status" id="m2AddStatus"></span>
+                        </div>
+                    </form>
+
+                    <hr style="border:none;border-top:1px solid var(--border);margin:18px 0">
+
+                    <label class="field">
+                        <span>Hoặc nhập dòng thô duyệt bằng <code>java.util.Scanner</code> (mỗi dòng 4 trường phân tách bằng <code>,</code>, <code>;</code> hoặc <code>|</code>)</span>
+                        <textarea id="m2RawInput" rows="3" placeholder="NV010, Nguyễn Hoàng Nam, Kỹ thuật, Ca tối&#10;NV011|Lê Thu Hà|Kiểm duyệt|Ca sáng"></textarea>
+                    </label>
+                    <div class="actions-row" style="margin-top:10px">
+                        <button type="button" class="btn btn-success" id="btnM2AddRaw">Quét Scanner &amp; Ghi nối CSV</button>
+                    </div>
+                    <div id="m2LogBox" class="highlight-box hidden"></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3>Danh sách <code>employee.csv</code></h3>
+                            <p class="muted small mono" id="m2Meta">Đang tải...</p>
+                        </div>
+                        <button type="button" class="btn btn-ghost btn-sm" id="btnM2Refresh">Làm mới</button>
+                    </div>
+                    <div class="actions-row" style="margin-bottom:12px">
+                        <a class="btn btn-primary btn-sm link-btn" href="resources/employees/export/csv">Tải employee.csv</a>
+                        <a class="btn btn-ghost btn-sm link-btn" href="resources/employees/export/excel-vn">Tải bản Excel VN (;)</a>
+                        <a class="btn btn-ghost btn-sm link-btn" href="resources/employees/export/json">Xuất JSON</a>
+                        <a class="btn btn-ghost btn-sm link-btn" href="resources/employees/export/xml">Xuất XML</a>
+                    </div>
+                    <div class="table-wrap scroll-y">
+                        <table class="data-table compact">
+                            <thead>
+                                <tr>
+                                    <th>Mã NV</th>
+                                    <th>Họ tên</th>
+                                    <th>Vai trò</th>
+                                    <th>Ca trực</th>
+                                </tr>
+                            </thead>
+                            <tbody id="m2TableBody">
+                                <tr><td colspan="4" class="muted">Đang tải...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== MODULE 3 ==================== -->
+        <section class="tab-panel" id="panel-module3" role="tabpanel" aria-labelledby="tabBtnModule3">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Module 3: Cấp phát Suất tải / Xem trước Phim Giới hạn</h2>
                         <p class="muted">
                             Mô phỏng <code>DownloadSlotSyncService</code>: kho phim mở <code>availableSlots = 10</code> suất nhưng 50 người tải tranh chấp đồng thời, đối chiếu tắt/bật <code>synchronized</code> và so sánh <code>Thread</code> vs <code>CompletableFuture</code>.
                         </p>
@@ -102,32 +359,32 @@
                         </div>
                         <span class="big-remaining" id="syncRemaining">—</span>
                     </div>
-                    <p class="muted small">Chưa chạy mô phỏng. Nhấn nút phía trên để kiểm chứng số suất còn lại đúng bằng 0.</p>
+                    <p class="muted small">Chưa chạy mô phỏng. Kết quả chuẩn luôn còn lại đúng bằng <code>0</code>.</p>
                 </article>
             </div>
 
             <div class="card hidden" id="slotSummaryCard">
                 <div class="card-header">
                     <div>
-                        <h3>Bảng đối chiếu Thực nghiệm (Chủ đề 5: Thread vs CompletableFuture)</h3>
-                        <p class="muted small" id="slotSummaryNote"></p>
+                        <h2>Bảng đối chiếu Thread vs CompletableFuture (Chủ đề 5 · Mục 2)</h2>
+                        <p class="muted" id="slotSummaryNote"></p>
                     </div>
                 </div>
                 <div class="table-wrap">
                     <table class="data-table">
                         <thead>
-                        <tr>
-                            <th>Chế độ thực thi</th>
-                            <th class="num">Còn lại cuối</th>
-                            <th class="num">Kỳ vọng</th>
-                            <th class="num">Đã cấp</th>
-                            <th class="num">Từ chối</th>
-                            <th class="num">Cấp vượt</th>
-                            <th class="num">Lost Update</th>
-                            <th class="num">Threads</th>
-                            <th class="num">Thời gian</th>
-                            <th>Trạng thái</th>
-                        </tr>
+                            <tr>
+                                <th>Chế độ thực thi</th>
+                                <th class="num">Còn lại</th>
+                                <th class="num">Kỳ vọng</th>
+                                <th class="num">Đã cấp</th>
+                                <th class="num">Từ chối</th>
+                                <th class="num">Cấp vượt</th>
+                                <th class="num">Lost Update</th>
+                                <th class="num">Số luồng</th>
+                                <th class="num">Thời gian</th>
+                                <th>Trạng thái</th>
+                            </tr>
                         </thead>
                         <tbody id="slotCompareBody"></tbody>
                     </table>
@@ -137,7 +394,7 @@
             <div class="card hidden" id="slotEventsCard">
                 <div class="card-header">
                     <div>
-                        <h3>Nhật ký cấp phát từng luồng / tác vụ</h3>
+                        <h3>Nhật ký cấp phát chi tiết từng luồng</h3>
                         <p class="muted small" id="slotEventsMeta"></p>
                     </div>
                     <div class="segmented" id="slotEventFilterWrap">
@@ -147,16 +404,16 @@
                 <div class="table-wrap scroll-y">
                     <table class="data-table compact">
                         <thead>
-                        <tr>
-                            <th>#</th>
-                            <th>Worker</th>
-                            <th>Thread JVM</th>
-                            <th class="num">Trước</th>
-                            <th class="num">Sau</th>
-                            <th class="num">Mốc (ms)</th>
-                            <th>Kết quả</th>
-                            <th>Ghi chú</th>
-                        </tr>
+                            <tr>
+                                <th>#</th>
+                                <th>Người tải</th>
+                                <th>Thread thực thi</th>
+                                <th class="num">Đọc trước</th>
+                                <th class="num">Ghi sau</th>
+                                <th class="num">Hoàn tất (ms)</th>
+                                <th>Kết quả</th>
+                                <th>Ghi chú</th>
+                            </tr>
                         </thead>
                         <tbody id="slotEventsBody"></tbody>
                     </table>
@@ -170,50 +427,65 @@
                 <div class="card">
                     <div class="card-header">
                         <div>
-                            <h2>Gửi Key Giải mã &amp; Checksum qua TCP Socket</h2>
+                            <h2>Module 4: Gửi Key Giải Mã &amp; Checksum qua TCP</h2>
                             <p class="muted">
-                                Client kết nối TCP tới <code>TcpKeyLogServer</code> (mặc định <code>127.0.0.1:9999</code>), tính MD5/CRC32 Checksum và chờ phản hồi <code>ACK</code>/<code>NACK</code>.
+                                Client kết nối TCP Socket tới <code>TcpKeyLogServer</code> (cổng <code>9999</code>), đính kèm <code>MD5</code> &amp; <code>CRC32</code> và nhận phản hồi xác nhận <code>ACK</code> / <code>NACK</code>.
                             </p>
                         </div>
                     </div>
 
                     <div class="server-meta" id="tcpServerMeta">
-                        <div><span class="meta-label">Trạng thái</span><strong id="metaRunning">—</strong></div>
-                        <div><span class="meta-label">Địa chỉ TCP</span><strong class="mono" id="metaEndpoint">—</strong></div>
-                        <div><span class="meta-label">Đã nhận</span><strong id="metaReceived">0</strong></div>
-                        <div><span class="meta-label">ACK toàn vẹn</span><strong class="text-ok" id="metaVerified">0</strong></div>
-                        <div><span class="meta-label">NACK sai Checksum</span><strong class="text-bad" id="metaMismatch">0</strong></div>
+                        <div>
+                            <span class="meta-label">Trạng thái</span>
+                            <strong id="metaRunning">—</strong>
+                        </div>
+                        <div>
+                            <span class="meta-label">Endpoint TCP</span>
+                            <strong class="mono" id="metaEndpoint">—</strong>
+                        </div>
+                        <div>
+                            <span class="meta-label">Đã nhận</span>
+                            <strong class="mono" id="metaReceived">0</strong>
+                        </div>
+                        <div>
+                            <span class="meta-label">ACK OK</span>
+                            <strong class="mono text-ok" id="metaVerified">0</strong>
+                        </div>
+                        <div>
+                            <span class="meta-label">Sai Checksum</span>
+                            <strong class="mono text-bad" id="metaMismatch">0</strong>
+                        </div>
                     </div>
 
-                    <form id="tcpSendForm" class="tcp-form">
+                    <form id="tcpSendForm">
                         <div class="form-row">
                             <label class="field">
-                                <span>Nguồn tệp <code>.vault</code></span>
+                                <span>Chọn tệp có sẵn trong <code>shared_data/</code></span>
                                 <select id="sharedFileSelect">
                                     <option value="">— Nhập thủ công hoặc chọn tệp từ máy —</option>
                                 </select>
                             </label>
                             <label class="field">
-                                <span>Đọc nhanh tệp cục bộ (tự điền tên, byte &amp; CRC32)</span>
-                                <input type="file" id="localVaultPicker" accept=".vault,.mp4,.mkv,*/*">
+                                <span>Hoặc đọc tệp cục bộ (tự tính CRC32)</span>
+                                <input type="file" id="localVaultPicker">
                             </label>
                         </div>
 
                         <div class="form-row">
                             <label class="field">
                                 <span>Tên file <code>.vault</code></span>
-                                <input type="text" id="tcpFileName" value="Teaser_4K.vault" required maxlength="200">
+                                <input type="text" id="tcpFileName" value="Teaser_4K.vault" required>
                             </label>
                             <label class="field">
-                                <span>Kích thước (byte)</span>
-                                <input type="number" id="tcpSizeBytes" value="1048576" min="0" required>
+                                <span>Mã khóa giải mã (Key)</span>
+                                <input type="text" id="tcpKey" value="SECRET_KEY" required>
                             </label>
                         </div>
 
                         <div class="form-row">
                             <label class="field">
-                                <span>Mã khóa giải mã (Key)</span>
-                                <input type="text" id="tcpKey" value="CINEVAULT-SECRET-2026" required maxlength="200">
+                                <span>Kích thước (bytes)</span>
+                                <input type="number" id="tcpSizeBytes" value="725645" min="0" required>
                             </label>
                             <label class="field">
                                 <span>Trạng thái đóng gói</span>
@@ -292,11 +564,286 @@
                 </div>
             </div>
         </section>
+
+        <!-- ==================== MODULE 5 ==================== -->
+        <section class="tab-panel" id="panel-module5" role="tabpanel" aria-labelledby="tabBtnModule5">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Module 5: Phát Thông báo Ra mắt Phim qua MulticastSocket</h2>
+                        <p class="muted">
+                            Nhóm IP lớp D <code>230.0.0.1:4446</code> &bull; Điều khiển qua cầu nối TCP Socket <code>/m56-tcp</code> &rarr; <code>M56TcpControlServer :9095</code>. 1 <code>DatagramPacket</code> gửi đi sẽ được <code>Node-01</code>, <code>Node-02</code>, <code>Node-03</code> nhận đồng thời.
+                        </p>
+                    </div>
+                    <span id="mcStatusBadge" class="badge badge-warn">ĐANG KIỂM TRA...</span>
+                </div>
+
+                <div class="actions-row" style="margin-bottom:12px">
+                    <button class="btn btn-success" id="btnMcStart">Bật Listeners (MC_START)</button>
+                    <button class="btn btn-ghost" id="btnMcStop">Tắt Listeners (MC_STOP)</button>
+                    <button class="btn btn-ghost" id="btnMcRefresh">Làm mới (MC_STATUS)</button>
+                    <button class="btn btn-danger-outline" id="btnMcClear">Xóa Log (MC_CLEAR)</button>
+                </div>
+
+                <div class="raw-cmd-row">
+                    <input id="mcMessage" type="text" value="PHIM MOI: Teaser_4K.vault da san sang giai ma!" placeholder="Nhập thông điệp phát Multicast...">
+                    <button class="btn btn-primary" id="btnMcSend">Phát 1 DatagramPacket (MC_SEND)</button>
+                </div>
+
+                <div id="mcLastResult" class="highlight-box hidden"></div>
+                <div id="mcNodesGrid" class="nodes-grid"></div>
+
+                <h3 style="margin:14px 0 8px;font-size:0.95rem">Nhật ký nhận tin Multicast (<code>MC_LOGS</code>)</h3>
+                <div class="table-wrap scroll-y">
+                    <table class="data-table compact">
+                        <thead>
+                            <tr>
+                                <th>Thời gian</th>
+                                <th>Node</th>
+                                <th>Nhóm IP</th>
+                                <th>Kích thước</th>
+                                <th>Nguồn</th>
+                                <th>Nội dung thông điệp</th>
+                            </tr>
+                        </thead>
+                        <tbody id="mcLogsBody">
+                            <tr><td colspan="6" class="muted">Chưa có bản ghi.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== MODULE 6 ==================== -->
+        <section class="tab-panel" id="panel-module6" role="tabpanel" aria-labelledby="tabBtnModule6">
+            <div class="split-2 section-gap">
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h2>Module 6: Xác thực Bản quyền Từ xa qua Java RMI</h2>
+                            <p class="muted">
+                                Service <code>CopyrightService</code> (<code>LocateRegistry</code> cổng <code>1099</code>) &bull; Gọi hàm từ xa <code>sayHello()</code> trả về chính xác <code>"Server đã được gọi từ xa"</code>.
+                            </p>
+                        </div>
+                        <span id="rmiStatusBadge" class="badge badge-warn">ĐANG KIỂM TRA...</span>
+                    </div>
+                    <div class="actions-row">
+                        <button class="btn btn-primary" id="btnRmiHello">Gọi sayHello() (RMI_HELLO)</button>
+                        <button class="btn btn-ghost" id="btnRmiRefresh">Kiểm tra Registry</button>
+                        <button class="btn btn-ghost" id="btnRmiLoadLogs">Tải log RMI</button>
+                        <button class="btn btn-danger-outline" id="btnRmiClear">Xóa Log</button>
+                    </div>
+                    <div id="rmiHelloResult" class="highlight-box hidden"></div>
+
+                    <h3 style="margin:14px 0 8px;font-size:0.95rem">Kiểm tra Hash Video song song (Chủ đề 5 · Mục 5)</h3>
+                    <p class="muted small" style="margin-bottom:10px">
+                        Chia nhỏ tệp <code>.vault</code>/<code>.mp4</code> thành các khối và gọi từ xa <code>verifyVideoHash(byte[] chunk)</code> qua thread pool để kiểm chứng toàn vẹn SHA-256.
+                    </p>
+                    <div class="form-row">
+                        <label class="field">
+                            <span>Tệp trong <code>shared_data/</code></span>
+                            <select id="rmiVerifyFile"></select>
+                        </label>
+                        <label class="field">
+                            <span>Kích thước mỗi chunk (byte)</span>
+                            <input type="number" id="rmiVerifyChunkSize" value="65536" min="1024" max="1048576">
+                        </label>
+                    </div>
+                    <div class="actions-row">
+                        <button class="btn btn-success" id="btnRmiVerify">Kiểm tra toàn vẹn RMI (RMI_VERIFY)</button>
+                        <span class="inline-status" id="rmiVerifyStatus"></span>
+                    </div>
+                    <div id="rmiVerifyResult" class="highlight-box hidden"></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <h3>Nhật ký RMI Server (<code>RMI_LOGS</code>)</h3>
+                            <p class="muted small">Hiển thị cả thông báo gọi hàm từ xa <code>"Server đã được gọi từ xa"</code> và kết quả <code>verifyVideoHash</code>.</p>
+                        </div>
+                    </div>
+                    <div id="rmiLogsBox" class="log-terminal compact">Chưa có log RMI.</div>
+
+                    <h3 style="margin:16px 0 6px;font-size:0.95rem">Console lệnh TCP Socket (<code>M56TcpControlServer :9095</code>)</h3>
+                    <div class="raw-cmd-row">
+                        <input id="m56RawCmd" type="text" placeholder="Ví dụ: HELP, PING, MC_STATUS, RMI_STATUS, RMI_HELLO">
+                        <button class="btn btn-ghost" id="btnM56RawSend">Gửi lệnh</button>
+                    </div>
+                    <div id="m56RawOutput" class="log-terminal compact" style="margin-top:10px;min-height:110px">Sẵn sàng. Nhấn "Gửi lệnh" để kiểm tra giao thức TCP thô.</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== TAB 7: TOPIC 5 ==================== -->
+        <section class="tab-panel" id="panel-topic5" role="tabpanel" aria-labelledby="tabBtnTopic5">
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h2>Tab 7: Thực nghiệm Đo đạc Hiệu năng — Báo cáo Lý thuyết Chủ đề 5</h2>
+                        <p class="muted">Chạy trực tiếp các bài đo của nhóm trên JVM hiện tại để lấy số liệu thực tế và đối chiếu cả 6 mục lý thuyết.</p>
+                    </div>
+                </div>
+                <div class="summary-tiles">
+                    <div class="summary-tile">
+                        <h4>Mục 1 · CSV / JSON / XML</h4>
+                        <p>So sánh dung lượng tệp UTF-8 (KB) và tốc độ parse (ms) của cùng tập nhân sự tiếng Việt.</p>
+                        <span class="badge badge-info">Đo ngay bên dưới</span>
+                    </div>
+                    <div class="summary-tile">
+                        <h4>Mục 2 · Thread vs CompletableFuture</h4>
+                        <p>Đối chiếu đa luồng truyền thống và tác vụ bất đồng bộ khi tranh chấp suất tải.</p>
+                        <button class="btn btn-ghost btn-sm" data-jump-tab="module3">Mở Module 3</button>
+                    </div>
+                    <div class="summary-tile">
+                        <h4>Mục 3 · TCP Checksum &amp; ACK</h4>
+                        <p>Phân tích kiểm tra toàn vẹn MD5/CRC32 và phản hồi ACK/NACK trên kênh TCP.</p>
+                        <button class="btn btn-ghost btn-sm" data-jump-tab="module4">Mở Module 4</button>
+                    </div>
+                    <div class="summary-tile">
+                        <h4>Mục 4 · UDP Multicast vs TCP</h4>
+                        <p>So sánh băng thông khi phát thông báo đồng loạt tới N máy trạm nhận phim.</p>
+                        <button class="btn btn-ghost btn-sm" data-jump-tab="module5">Mở Module 5</button>
+                    </div>
+                    <div class="summary-tile">
+                        <h4>Mục 5 · RMI Tính toán phân tán</h4>
+                        <p>Chia nhỏ tệp <code>.vault</code> gọi song song <code>verifyVideoHash(byte[])</code> qua RMI.</p>
+                        <button class="btn btn-ghost btn-sm" data-jump-tab="module6">Mở Module 6</button>
+                    </div>
+                    <div class="summary-tile">
+                        <h4>Mục 6 · GZIP &amp; Batch I/O</h4>
+                        <p>Đo nén GZIP trên <code>.vault</code> và tốc độ ghi <code>FileOutputStream</code> vs <code>BufferedOutputStream</code>.</p>
+                        <span class="badge badge-info">Đo ngay bên dưới</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="split-2 section-gap">
+                <!-- Exp 1: CSV / JSON / XML -->
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <span class="badge badge-info">Chương 1</span>
+                            <h3>So sánh định dạng CSV vs JSON vs XML</h3>
+                        </div>
+                    </div>
+                    <div class="controls-grid">
+                        <label class="field">
+                            <span>Số bản ghi</span>
+                            <input type="number" id="b1Records" value="5000" min="100" max="50000">
+                        </label>
+                        <label class="field">
+                            <span>Warmup</span>
+                            <input type="number" id="b1Warmup" value="2" min="0" max="10">
+                        </label>
+                        <label class="field">
+                            <span>Lượt đo</span>
+                            <input type="number" id="b1Runs" value="5" min="1" max="15">
+                        </label>
+                    </div>
+                    <div class="actions-row">
+                        <button class="btn btn-primary" id="btnRunBench1">Chạy đo FormatBenchmark</button>
+                        <span class="inline-status" id="b1Status"></span>
+                    </div>
+                    <div id="b1Result" class="hidden" style="margin-top:14px">
+                        <div class="table-wrap">
+                            <table class="data-table compact">
+                                <thead>
+                                    <tr>
+                                        <th>Định dạng</th>
+                                        <th class="num">Kích thước (B)</th>
+                                        <th class="num">KB (1024B)</th>
+                                        <th class="num">Min (ms)</th>
+                                        <th class="num">Trung vị (ms)</th>
+                                        <th class="num">Max (ms)</th>
+                                        <th>Khớp</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="b1TableBody"></tbody>
+                            </table>
+                        </div>
+                        <div class="meta-label" style="margin-top:12px">Biểu đồ dung lượng tệp (KB)</div>
+                        <div id="b1SizeChart" class="bar-chart"></div>
+                        <div class="meta-label" style="margin-top:12px">Biểu đồ trung vị thời gian parse (ms)</div>
+                        <div id="b1TimeChart" class="bar-chart"></div>
+                    </div>
+                </div>
+
+                <!-- Exp 6: GZIP & Batch I/O -->
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <span class="badge badge-info">Chương 6</span>
+                            <h3>Thực nghiệm GZIP &amp; Batch I/O</h3>
+                        </div>
+                    </div>
+                    <div class="controls-grid">
+                        <label class="field">
+                            <span>Tệp <code>.vault</code></span>
+                            <select id="b6VaultFile"></select>
+                        </label>
+                        <label class="field">
+                            <span>Warmup</span>
+                            <input type="number" id="b6Warmup" value="2" min="0" max="10">
+                        </label>
+                        <label class="field">
+                            <span>Lượt đo</span>
+                            <input type="number" id="b6Runs" value="5" min="1" max="15">
+                        </label>
+                    </div>
+                    <div class="actions-row">
+                        <button class="btn btn-primary" id="btnRunBench6">Chạy đo GzipBatchBenchmark</button>
+                        <span class="inline-status" id="b6Status"></span>
+                    </div>
+                    <div id="b6Result" class="hidden" style="margin-top:14px">
+                        <div class="table-wrap">
+                            <table class="data-table compact">
+                                <thead>
+                                    <tr>
+                                        <th>Chỉ số</th>
+                                        <th class="num">Giá trị đo thực tế</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="b6TableBody"></tbody>
+                            </table>
+                        </div>
+                        <div class="meta-label" style="margin-top:12px">So sánh trung vị tốc độ ghi khối 100 byte (ms)</div>
+                        <div id="b6TimeChart" class="bar-chart"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Exp 4: Multicast vs TCP Bandwidth Calculator -->
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <span class="badge badge-info">Chương 4</span>
+                        <h3>Mô phỏng ưu thế băng thông: UDP Multicast vs N kết nối TCP Unicast</h3>
+                        <p class="muted small">Tính số gói tin và tổng byte phát ra từ Server khi thông báo đồng loạt tới N máy trạm nhận phim (header UDP+IP ≈ 28B, TCP+IP ≈ 40B).</p>
+                    </div>
+                </div>
+                <div class="controls-grid">
+                    <label class="field">
+                        <span>Số máy trạm nhận (N)</span>
+                        <input type="number" id="bwNodes" value="50" min="1" max="100000">
+                    </label>
+                    <label class="field">
+                        <span>Kích thước thông điệp (byte)</span>
+                        <input type="number" id="bwPayload" value="44" min="1" max="65000">
+                    </label>
+                    <div class="field">
+                        <span>Ước tính băng thông tiết kiệm</span>
+                        <strong id="bwSavingText" class="mono text-ok" style="padding:10px 0;font-size:1rem">—</strong>
+                    </div>
+                </div>
+                <div id="bwChart" class="bar-chart"></div>
+            </div>
+        </section>
     </main>
 
     <footer class="footer">
-        <span>CineVault Transfer • Java 17 / Jakarta EE 11 (Payara Micro)</span>
-        <span>Các module khác trong dự án nhóm: Module 1 (VideoCipher), Module 2 (Employee CSV), Module 5 (Multicast 230.0.0.1), Module 6 (Java RMI 1099).</span>
+        <span>CineVault Transfer • Java 17 / Jakarta EE 11 (Payara Micro) • Docker Compose</span>
+        <span>Module 1 (VideoCipher) • Module 2 (Employee CSV) • Module 3 (Sync) • Module 4 (TCP :9999) • Module 5 (Multicast 230.0.0.1:4446) • Module 6 (RMI :1099)</span>
     </footer>
 </div>
 <script src="js/cinevault.js"></script>
