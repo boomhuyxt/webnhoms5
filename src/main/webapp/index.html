@@ -1,10 +1,372 @@
-<!DOCTYPE html>
-<html>
-    <head>
-        <title>Start Page</title>
-        <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
-    </head>
-    <body>
-        <h1>Hello World! huy đẹp zai</h1>
-    </body>
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CineVault Transfer — Web Dashboard (Module 5 &amp; 6)</title>
+    <link rel="stylesheet" href="css/cinevault.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">CV</div>
+          <div>
+            <h1>CineVault Transfer</h1>
+            <p class="subtitle">
+              Hệ thống Mã hóa, Đóng gói &amp; Truyền tải Phim Phân tán (TCP Socket Backend)
+            </p>
+          </div>
+        </div>
+        <div class="status-pills">
+          <div id="pill-tcp" class="pill">TCP Control :9095</div>
+          <div id="pill-mc" class="pill">Multicast 230.0.0.1:4446</div>
+          <div id="pill-rmi" class="pill">RMI :1099</div>
+        </div>
+      </header>
+
+      <nav class="tabs" aria-label="Module Navigation">
+        <button class="tab-btn" data-tab="tab-m1">1. Đóng gói .vault</button>
+        <button class="tab-btn" data-tab="tab-m2">2. Nhân sự CSV</button>
+        <button class="tab-btn" data-tab="tab-m3">3. Suất tải Sync</button>
+        <button class="tab-btn" data-tab="tab-m4">4. Key Log TCP</button>
+        <button class="tab-btn active" data-tab="tab-m5">5. Multicast Alert</button>
+        <button class="tab-btn" data-tab="tab-m6">6. Xác thực RMI</button>
+      </nav>
+
+      <section id="tab-m1" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Module 1: Đóng gói &amp; Giải mã Video (.mp4 &harr; .vault)</h2>
+              <p class="muted">Phụ trách: Thành viên 1 (<code>VideoCipherService.java</code>)</p>
+            </div>
+            <span class="badge badge-warn">CHỜ TÍCH HỢP</span>
+          </div>
+          <p class="muted">Cắt luồng nhị phân từng khối 100 byte, mã hóa XOR thành <code>.vault</code> và giải mã ngược lại <code>.mp4</code>.</p>
+        </div>
+      </section>
+
+      <section id="tab-m2" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Module 2: Quản lý Kỹ thuật viên &amp; Biên tập viên (CSV)</h2>
+              <p class="muted">Phụ trách: Thành viên 1 (<code>EmployeeCsvService.java</code>)</p>
+            </div>
+            <span class="badge badge-warn">CHỜ TÍCH HỢP</span>
+          </div>
+          <p class="muted">Đọc/xuất danh sách nhân sự ra <code>employee.csv</code> (UTF-8 BOM) bằng <code>Scanner</code> &amp; <code>PrintWriter</code>.</p>
+        </div>
+      </section>
+
+      <section id="tab-m3" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Module 3: Cấp phát Suất tải Giới hạn (Synchronization)</h2>
+              <p class="muted">Phụ trách: Thành viên 2 (<code>DownloadSlotSyncService.java</code>)</p>
+            </div>
+            <span class="badge badge-warn">CHỜ TÍCH HỢP</span>
+          </div>
+          <p class="muted">Mô phỏng 50 luồng tranh chấp 10 suất tải, đối chiếu khi tắt và bật <code>synchronized</code>.</p>
+        </div>
+      </section>
+
+      <section id="tab-m4" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Module 4: Gửi Key Giải mã &amp; Ghi Nhật ký qua TCP</h2>
+              <p class="muted">Phụ trách: Thành viên 2 (<code>TcpKeyLogServer.java</code>)</p>
+            </div>
+            <span class="badge badge-warn">CHỜ TÍCH HỢP</span>
+          </div>
+          <p class="muted">Client gửi tên file <code>.vault</code>, key giải mã và kích thước qua TCP cổng <code>9999</code> để ghi vào <code>server_log.txt</code>.</p>
+        </div>
+      </section>
+
+      <section id="tab-m5" class="tab-panel active">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Module 5: Phát Thông báo Ra mắt Phim qua MulticastSocket</h2>
+              <p class="muted">
+                Nhóm IP <code>230.0.0.1:4446</code> &bull; Điều khiển qua TCP Socket <code>M56TcpControlServer</code>
+              </p>
+            </div>
+            <span id="mc-status-badge" class="badge">ĐANG KIỂM TRA...</span>
+          </div>
+
+          <div class="toolbar">
+            <button class="btn btn-primary" onclick="runMcCmd('MC_START')">Bật Listeners (MC_START)</button>
+            <button class="btn" onclick="runMcCmd('MC_STOP')">Tắt Listeners (MC_STOP)</button>
+            <button class="btn" onclick="refreshMulticast()">Làm mới (MC_STATUS)</button>
+            <button class="btn btn-danger" onclick="runMcCmd('MC_CLEAR')">Xóa Log (MC_CLEAR)</button>
+          </div>
+
+          <div class="input-row">
+            <input
+              id="mc-message"
+              type="text"
+              value="PHIM MOI: Teaser_4K.vault da san sang giai ma!"
+              placeholder="Nhập thông điệp phát Multicast..."
+            />
+            <button class="btn btn-primary" onclick="sendMulticast()">Phát 1 DatagramPacket (MC_SEND)</button>
+          </div>
+
+          <div id="mc-last-result" class="highlight-box" style="display: none"></div>
+
+          <div id="mc-nodes" class="nodes-grid"></div>
+
+          <h3 style="margin: 12px 0 8px; font-size: 0.95rem">Nhật ký nhận tin Multicast (<code>MC_LOGS</code>)</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Thời gian</th>
+                  <th>Node</th>
+                  <th>Nhóm IP</th>
+                  <th>Kích thước</th>
+                  <th>Nguồn</th>
+                  <th>Nội dung thông điệp</th>
+                </tr>
+              </thead>
+              <tbody id="mc-logs-body">
+                <tr><td colspan="6" class="muted">Chưa có bản ghi.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="tab-m6" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Module 6: Xác thực Máy chủ Bản quyền Từ xa qua Java RMI</h2>
+              <p class="muted">
+                Service <code>CopyrightService</code> &bull; Gọi hàm từ xa <code>sayHello()</code> qua TCP Socket
+              </p>
+            </div>
+            <span id="rmi-status-badge" class="badge">ĐANG KIỂM TRA...</span>
+          </div>
+
+          <div class="toolbar">
+            <button class="btn btn-primary" onclick="callRmiHello()">Xác thực Bản quyền (RMI_HELLO)</button>
+            <button class="btn" onclick="refreshRmi()">Kiểm tra Registry (RMI_STATUS)</button>
+            <button class="btn" onclick="loadRmiLogs()">Tải Console Log (RMI_LOGS)</button>
+            <button class="btn btn-danger" onclick="clearRmiLogs()">Xóa Log (RMI_CLEAR)</button>
+          </div>
+
+          <div id="rmi-hello-result" class="highlight-box" style="display: none"></div>
+
+          <h3 style="margin: 12px 0 8px; font-size: 0.95rem">Nhật ký RMI Server (<code>RMI_LOGS</code>)</h3>
+          <div id="rmi-logs-box" class="log-box">Chưa có log RMI.</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <div>
+            <h2>TCP Socket Console (<code>127.0.0.1:9095</code>)</h2>
+            <p class="muted">Gửi trực tiếp lệnh TCP tới <code>M56TcpControlServer</code> (ví dụ: <code>PING</code>, <code>HELP</code>, <code>MC_STATUS</code>, <code>RMI_HELLO</code>)</p>
+          </div>
+        </div>
+        <div class="input-row">
+          <input id="raw-cmd" type="text" value="PING" placeholder="Nhập lệnh TCP..." />
+          <button class="btn btn-primary" onclick="sendRawCommand()">Gửi lệnh TCP</button>
+        </div>
+        <div id="raw-output" class="log-box">Sẵn sàng.</div>
+      </section>
+    </div>
+
+    <script>
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+          document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+          btn.classList.add('active');
+          document.getElementById(btn.dataset.tab).classList.add('active');
+        });
+      });
+
+      async function tcpCommand(cmd) {
+        const res = await fetch('m56-tcp?cmd=' + encodeURIComponent(cmd), { method: 'POST' });
+        const text = await res.text();
+        document.getElementById('raw-output').textContent = '> ' + cmd + '\n' + text;
+        return text;
+      }
+
+      function parseKv(line) {
+        const map = {};
+        line.split('|').forEach((part) => {
+          const idx = part.indexOf('=');
+          if (idx > 0) {
+            map[part.slice(0, idx)] = part.slice(idx + 1);
+          }
+        });
+        return map;
+      }
+
+      async function refreshPing() {
+        try {
+          const raw = await tcpCommand('PING');
+          const kv = parseKv(raw.split('\n')[0] || '');
+          const tcpPill = document.getElementById('pill-tcp');
+          const mcPill = document.getElementById('pill-mc');
+          const rmiPill = document.getElementById('pill-rmi');
+
+          if (raw.startsWith('OK|PONG')) {
+            tcpPill.className = 'pill pill-ok';
+            tcpPill.textContent = 'TCP Control :' + (kv.port || '9095') + ' (OK)';
+          } else {
+            tcpPill.className = 'pill pill-err';
+          }
+          mcPill.className = 'pill ' + (kv.multicastRunning === 'true' ? 'pill-ok' : '');
+          rmiPill.className = 'pill ' + (kv.rmiEmbedded === 'true' ? 'pill-ok' : '');
+        } catch (e) {
+          document.getElementById('pill-tcp').className = 'pill pill-err';
+        }
+      }
+
+      async function refreshMulticast() {
+        const statusRaw = await tcpCommand('MC_STATUS');
+        renderMcStatus(statusRaw);
+        const logsRaw = await tcpCommand('MC_LOGS');
+        renderMcLogs(logsRaw);
+      }
+
+      async function runMcCmd(cmd) {
+        await tcpCommand(cmd);
+        await refreshMulticast();
+      }
+
+      async function sendMulticast() {
+        const msg = document.getElementById('mc-message').value.trim();
+        const raw = await tcpCommand('MC_SEND|' + msg);
+        const box = document.getElementById('mc-last-result');
+        const firstLine = raw.split('\n')[0] || '';
+        const kv = parseKv(firstLine);
+        box.style.display = 'block';
+        box.textContent = firstLine.startsWith('OK|MC_SENT')
+          ? `Đã phát ${kv.packets} DatagramPacket (${kv.bytes} bytes) tới ${kv.group} trong ${kv.durationMs} ms — "${kv.message}"`
+          : raw;
+        await refreshMulticast();
+      }
+
+      function renderMcStatus(raw) {
+        const lines = raw.split('\n');
+        const head = parseKv(lines[0] || '');
+        const badge = document.getElementById('mc-status-badge');
+        const running = head.running === 'true';
+        badge.className = 'badge ' + (running ? 'badge-ok' : 'badge-warn');
+        badge.textContent = running ? 'ĐANG LẮNG NGHE (230.0.0.1:4446)' : 'ĐÃ DỪNG';
+
+        const container = document.getElementById('mc-nodes');
+        const nodeLines = lines.filter((l) => l.startsWith('NODE|'));
+        container.innerHTML = nodeLines
+          .map((l) => {
+            const parts = l.split('|');
+            const nodeId = parts[1] || 'Node';
+            const kv = parseKv(l);
+            const active = kv.listening === 'true';
+            return `
+              <div class="node-card">
+                <div class="node-top">
+                  <strong>${nodeId}</strong>
+                  <span class="badge ${active ? 'badge-ok' : 'badge-warn'}">${active ? 'LISTENING' : 'STOPPED'}</span>
+                </div>
+                <div class="node-stats">
+                  <span>Đã nhận: <strong>${kv.received || 0}</strong></span>
+                  <span>Tổng bytes: <strong>${kv.bytes || 0} B</strong></span>
+                </div>
+              </div>
+            `;
+          })
+          .join('');
+      }
+
+      function renderMcLogs(raw) {
+        const tbody = document.getElementById('mc-logs-body');
+        const logLines = raw.split('\n').filter((l) => l.startsWith('LOG|'));
+        if (!logLines.length) {
+          tbody.innerHTML = '<tr><td colspan="6" class="muted">Chưa có thông điệp nào được nhận.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = logLines
+          .map((l) => {
+            const p = l.split('|');
+            const time = p[1] || '';
+            const node = p[2] || '';
+            const group = p[3] || '';
+            const bytes = p[4] || '';
+            const from = (p[5] || '').replace('from=', '');
+            const msg = p.slice(6).join('|');
+            return `<tr>
+              <td class="mono">${escapeHtml(time)}</td>
+              <td class="mono"><strong>${escapeHtml(node)}</strong></td>
+              <td class="mono">${escapeHtml(group)}</td>
+              <td class="mono">${escapeHtml(bytes)}</td>
+              <td class="mono">${escapeHtml(from)}</td>
+              <td>${escapeHtml(msg)}</td>
+            </tr>`;
+          })
+          .join('');
+      }
+
+      async function refreshRmi() {
+        const raw = await tcpCommand('RMI_STATUS');
+        const kv = parseKv(raw.split('\n')[0] || '');
+        const badge = document.getElementById('rmi-status-badge');
+        const connected = kv.connected === 'true';
+        badge.className = 'badge ' + (connected ? 'badge-ok' : 'badge-warn');
+        badge.textContent = connected
+          ? `SẴN SÀNG (${kv.endpoint}) | Calls: ${kv.calls || 0}`
+          : `CHƯA KẾT NỐI (${kv.endpoint || '127.0.0.1:1099'})`;
+      }
+
+      async function callRmiHello() {
+        const raw = await tcpCommand('RMI_HELLO');
+        const box = document.getElementById('rmi-hello-result');
+        box.style.display = 'block';
+        box.textContent = raw;
+        await refreshRmi();
+        await loadRmiLogs();
+      }
+
+      async function loadRmiLogs() {
+        const raw = await tcpCommand('RMI_LOGS');
+        const logs = raw.split('\n').filter((l) => l.startsWith('LOG|')).map((l) => l.slice(4));
+        document.getElementById('rmi-logs-box').textContent = logs.length ? logs.join('\n') : 'Chưa có log RMI.';
+      }
+
+      async function clearRmiLogs() {
+        await tcpCommand('RMI_CLEAR');
+        await loadRmiLogs();
+        await refreshRmi();
+      }
+
+      async function sendRawCommand() {
+        const cmd = document.getElementById('raw-cmd').value.trim();
+        if (!cmd) return;
+        await tcpCommand(cmd);
+      }
+
+      function escapeHtml(str) {
+        return str
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      (async () => {
+        await refreshPing();
+        await refreshMulticast();
+        await refreshRmi();
+        await loadRmiLogs();
+      })();
+    </script>
+  </body>
 </html>
