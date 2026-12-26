@@ -11,6 +11,8 @@ services:
       - "3308:3306"
     volumes:
       - mysql_data:/var/lib/mysql
+    networks:
+      - cinevault-net
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p\"$$MYSQL_ROOT_PASSWORD\""]
       interval: 5s
@@ -28,16 +30,41 @@ services:
     environment:
       PMA_HOST: db
       PMA_PORT: 3306
+    networks:
+      - cinevault-net
+
+  rmi-server:
+    build:
+      context: .
+      target: rmi
+    hostname: rmi-server
+    restart: unless-stopped
+    environment:
+      RMI_PORT: 1099
+      RMI_HOST: rmi-server
+      RMI_NODE_NAME: RMI-Master-Node
+    ports:
+      - "1099:1099"
+    volumes:
+      - ./shared_data:/app/shared_data
+    networks:
+      - cinevault-net
 
   web:
-    build: .
+    build:
+      context: .
+      target: web
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
+      rmi-server:
+        condition: service_started
     ports:
       - "3060:3060"
       - "9999:9999"
+      - "9095:9095"
+      - "4446:4446/udp"
     volumes:
       - ./shared_data:/app/shared_data
     environment:
@@ -50,7 +77,22 @@ services:
       TCP_LOG_BIND_HOST: 0.0.0.0
       TCP_LOG_HOST: ${TCP_LOG_HOST:-127.0.0.1}
       TCP_LOG_PORT: ${TCP_LOG_PORT:-9999}
+      MULTICAST_GROUP: ${MULTICAST_GROUP:-230.0.0.1}
+      MULTICAST_PORT: ${MULTICAST_PORT:-4446}
+      MULTICAST_TTL: ${MULTICAST_TTL:-1}
+      RMI_HOST: ${RMI_HOST:-rmi-server}
+      RMI_PORT: ${RMI_PORT:-1099}
+      RMI_AUTO_START: ${RMI_AUTO_START:-false}
+      M56_TCP_AUTOSTART: ${M56_TCP_AUTOSTART:-true}
+      M56_TCP_BIND_HOST: 0.0.0.0
+      M56_TCP_PORT: ${M56_TCP_PORT:-9095}
       SHARED_DATA_DIR: /app/shared_data
+    networks:
+      - cinevault-net
 
 volumes:
   mysql_data:
+
+networks:
+  cinevault-net:
+    driver: bridge
