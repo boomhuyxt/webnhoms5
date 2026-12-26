@@ -27,6 +27,7 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.StreamingOutput;
+import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
@@ -49,7 +50,7 @@ import java.util.stream.Stream;
 public class VideoCipherResource {
 
     private static final long MAX_UPLOAD_BYTES = 100L * 1024L * 1024L; // 100 MB
-    private static final int STREAM_BUFFER_SIZE = 16 * 1024;
+    private static final int STREAM_BUFFER_SIZE = 64 * 1024;
 
     @GET
     @Path("files")
@@ -109,7 +110,7 @@ public class VideoCipherResource {
             java.nio.file.Path tempFile = Files.createTempFile(sharedDir, ".upload-", ".tmp");
             long totalBytes = 0L;
             try {
-                try (var out = Files.newOutputStream(tempFile)) {
+                try (var out = new BufferedOutputStream(Files.newOutputStream(tempFile), STREAM_BUFFER_SIZE)) {
                     byte[] buffer = new byte[STREAM_BUFFER_SIZE];
                     int n;
                     while ((n = bodyStream.read(buffer)) != -1) {
@@ -152,10 +153,17 @@ public class VideoCipherResource {
             boolean sendTcpLog = req.getBoolean("sendTcpLog", false);
             boolean broadcastMulticast = req.getBoolean("broadcastMulticast", false);
             String requestedOutput = req.getString("outputName", "").trim();
+            String chunkStrategy = req.getString("chunkStrategy", "auto").trim().toLowerCase(Locale.ROOT);
 
             java.nio.file.Path sharedDir = TcpKeyLogServer.resolveSharedDataDir().toAbsolutePath().normalize();
             java.nio.file.Path sourcePath = resolveExistingFile(sharedDir, sourceName);
             long sourceSize = Files.size(sourcePath);
+
+            boolean effectiveStreaming = switch (chunkStrategy) {
+                case "streaming" -> !keepTempParts;
+                case "physical" -> false;
+                default -> !keepTempParts && sourceSize > VideoCipherService.AUTO_STREAMING_THRESHOLD_BYTES;
+            };
 
             VideoCipherService cipherService = new VideoCipherService(sharedDir);
             java.nio.file.Path outputPath;
@@ -169,9 +177,12 @@ public class VideoCipherResource {
 
             long startNanos = System.nanoTime();
             TransferResult result = "binary".equals(mode)
-                    ? cipherService.splitAndMergeFile(sourcePath, outputPath, keepTempParts)
-                    : cipherService.packVideoToVault(sourcePath, outputPath, secretKey, keepTempParts);
+                    ? cipherService.splitAndMergeFile(sourcePath, outputPath, keepTempParts, effectiveStreaming)
+                    : cipherService.packVideoToVault(sourcePath, outputPath, secretKey, keepTempParts, effectiveStreaming);
             double elapsedMs = round2((System.nanoTime() - startNanos) / 1_000_000.0);
+            double throughputMBps = elapsedMs > 0.0
+                    ? round2((result.getTotalBytes() / (1024.0 * 1024.0)) / (elapsedMs / 1000.0))
+                    : 0.0;
 
             FileChecksums checksums = TcpKeyLogClient.computeFileChecksums(result.getOutputPath());
             String outputFileName = result.getOutputFileName();
@@ -195,6 +206,8 @@ public class VideoCipherResource {
                     .add("xorApplied", result.isXorApplied())
                     .add("completed", result.isCompleted())
                     .add("tempPartsCleaned", result.isTempPartsCleaned())
+                    .add("chunkStrategy", result.isStreamingMode() ? "STREAMING_100B" : "PHYSICAL_PARTS")
+                    .add("throughputMBps", throughputMBps)
                     .add("elapsedMs", elapsedMs)
                     .add("vaultMd5", checksums.md5())
                     .add("vaultCrc32", checksums.crc32())
@@ -213,8 +226,14 @@ public class VideoCipherResource {
                     TcpKeyLogClient client = new TcpKeyLogClient(
                             TcpKeyLogServer.resolveEnvClientHost(),
                             TcpKeyLogServer.resolveEnvPort());
-                    TcpSendResult tcpResult = client.sendKeyLogFromFile(
-                            result.getOutputPath(), secretKey, "PACKED_OK", false);
+                    TcpSendResult tcpResult = client.sendKeyLog(
+                            outputFileName,
+                            secretKey,
+                            result.getTotalBytes(),
+                            "PACKED_OK",
+                            checksums.md5(),
+                            checksums.crc32(),
+                            false);
                     tcpJson.add("ok", tcpResult.acknowledged())
                             .add("status", tcpResult.status())
                             .add("serverResponse", tcpResult.serverResponse() != null ? tcpResult.serverResponse() : "")

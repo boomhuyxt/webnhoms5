@@ -291,6 +291,7 @@
                 mode: $("m1PackMode").value,
                 secretKey: $("m1PackKey").value,
                 outputName: $("m1PackOutput").value.trim(),
+                chunkStrategy: $("m1ChunkStrategy").value,
                 sendTcpLog: $("m1AutoTcp").checked,
                 broadcastMulticast: $("m1AutoMulticast").checked
             };
@@ -371,6 +372,8 @@
         addKv("Tệp đầu ra", res.outputFileName);
         if (isPack) {
             addKv("Khớp kích thước nguồn", res.sizeMatchesSource ? "KHỚP 100%" : "LỆCH");
+            addKv("Chiến lược / Tốc độ", (res.chunkStrategy || "—")
+                + (res.throughputMBps ? " (" + res.throughputMBps + " MB/s)" : ""));
             addKv("MD5 (.vault)", res.vaultMd5 || "—");
             addKv("CRC32 (.vault)", res.vaultCrc32 || "—");
             if (res.tcpResult) {

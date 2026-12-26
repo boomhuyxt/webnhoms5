@@ -124,6 +124,14 @@
                             <input type="text" id="m1PackOutput" placeholder="Tự đặt <ten>.vault hoặc reconstructed_*" class="mono">
                         </label>
                     </div>
+                    <label class="field" style="margin-bottom:10px">
+                        <span>Chiến lược xử lý khối 100 byte</span>
+                        <select id="m1ChunkStrategy">
+                            <option value="auto" selected>Tự động (≤ 256 KB: mảnh .partN | &gt; 256 KB: Streaming 100B siêu tốc)</option>
+                            <option value="streaming">Streaming 100 byte siêu tốc (không tạo file .partN lẻ — tối ưu 10 MB+)</option>
+                            <option value="physical">Tạo mảnh .partN vật lý (chỉ nên dùng tệp nhỏ ≤ 500 KB để minh họa)</option>
+                        </select>
+                    </label>
                     <label class="check-row neutral">
                         <input type="checkbox" id="m1AutoTcp" checked>
                         <span>Sau khi đóng gói, tự động gửi Key + Checksum qua TCP <code>:9999</code> (Module 4)</span>

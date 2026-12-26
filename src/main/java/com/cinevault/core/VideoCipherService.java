@@ -1,8 +1,11 @@
 package com.cinevault.core;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
@@ -46,6 +49,14 @@ import java.util.regex.Pattern;
 public class VideoCipherService {
 
     public static final int CHUNK_SIZE = 100;
+    /** Buffered I/O size (64 KiB) used to avoid 100-byte OS syscall thrashing. */
+    public static final int IO_BUFFER_SIZE = 65_536;
+    /**
+     * When {@code keepTempParts} is {@code false}, files larger than 256 KiB (&gt; 2,621 chunks)
+     * automatically use the streaming 100-byte chunk pipeline so multi-MB videos (e.g. 10 MB)
+     * pack in a fraction of a second instead of creating/deleting 100,000+ tiny temp files.
+     */
+    public static final long AUTO_STREAMING_THRESHOLD_BYTES = 262_144L;
     public static final String DEFAULT_SECRET_KEY = "SECRET_KEY";
     public static final Path DEFAULT_DATA_DIR = Path.of("shared_data");
     public static final String VAULT_EXTENSION = ".vault";
@@ -141,7 +152,7 @@ public class VideoCipherService {
         long totalBytes = 0L;
         int partIndex = 0;
 
-        try (FileInputStream in = new FileInputStream(normalizedSource.toFile())) {
+        try (InputStream in = new BufferedInputStream(new FileInputStream(normalizedSource.toFile()), IO_BUFFER_SIZE)) {
             int bytesRead;
             while ((bytesRead = readFullChunk(in, buffer)) > 0) {
                 if (applyXor) {
@@ -358,8 +369,17 @@ public class VideoCipherService {
         validateNoUnexpectedExtraParts(normalizedPartDir, partPrefix, expectedPartCount);
 
         List<Path> orderedParts = new ArrayList<>(expectedPartCount);
+        long[] declaredSizes = new long[expectedPartCount];
         List<Integer> missingNumbers = new ArrayList<>();
         List<String> missingNames = new ArrayList<>();
+
+        Path canonicalOutput = canonicalizePath(normalizedOutput);
+        Path canonicalPartDir = canonicalizePath(normalizedPartDir);
+        boolean outputExists = Files.exists(normalizedOutput, LinkOption.NOFOLLOW_LINKS);
+        Object outputFileKey = null;
+        if (outputExists) {
+            outputFileKey = Files.readAttributes(normalizedOutput, BasicFileAttributes.class).fileKey();
+        }
 
         for (int partNumber = 1; partNumber <= expectedPartCount; partNumber++) {
             String expectedName = partPrefix + PART_MARKER + partNumber;
@@ -367,16 +387,38 @@ public class VideoCipherService {
             if (!Objects.equals(partPath.getParent(), normalizedPartDir)) {
                 throw new IllegalArgumentException("Ten manh khong hop le (thoat thu muc): " + expectedName);
             }
-            if (!Files.isRegularFile(partPath) || !Files.isReadable(partPath)) {
+            BasicFileAttributes partAttrs;
+            try {
+                partAttrs = Files.readAttributes(partPath, BasicFileAttributes.class);
+            } catch (IOException ex) {
+                partAttrs = null;
+            }
+            if (partAttrs == null || !partAttrs.isRegularFile() || !Files.isReadable(partPath)) {
                 missingNumbers.add(partNumber);
                 missingNames.add(expectedName);
             } else {
-                validateDistinctPaths(
-                        normalizedOutput,
-                        partPath,
-                        "Output path must not overwrite an input part file"
-                );
+                Path canonicalPart = canonicalPartDir.resolve(expectedName).normalize();
+                if (canonicalOutput.equals(canonicalPart)) {
+                    throw new IllegalArgumentException(
+                            "Output path must not overwrite an input part file: " + normalizedOutput
+                    );
+                }
+                if (outputExists) {
+                    Object partKey = partAttrs.fileKey();
+                    boolean sameFile;
+                    if (outputFileKey != null && partKey != null) {
+                        sameFile = outputFileKey.equals(partKey);
+                    } else {
+                        sameFile = Files.isSameFile(normalizedOutput, partPath);
+                    }
+                    if (sameFile) {
+                        throw new IllegalArgumentException(
+                                "Output path must not overwrite an input part file: " + normalizedOutput
+                        );
+                    }
+                }
                 orderedParts.add(partPath);
+                declaredSizes[partNumber - 1] = partAttrs.size();
             }
         }
 
@@ -406,7 +448,8 @@ public class VideoCipherService {
         boolean published = false;
 
         try {
-            try (FileOutputStream out = new FileOutputStream(stagingFile.toFile())) {
+            try (BufferedOutputStream out = new BufferedOutputStream(
+                    new FileOutputStream(stagingFile.toFile()), IO_BUFFER_SIZE)) {
                 for (int i = 0; i < orderedParts.size(); i++) {
                     Path partPath = orderedParts.get(i);
                     int partNumber = i + 1;
@@ -435,7 +478,7 @@ public class VideoCipherService {
                         maxPartBytes = CHUNK_SIZE;
                     }
 
-                    long declaredSize = Files.size(partPath);
+                    long declaredSize = declaredSizes[i];
                     if (declaredSize > maxPartBytes) {
                         throw new IOException(String.format(
                                 "Manh '%s' qua dai: kich thuoc %d byte, vuot du kien %d byte",
@@ -539,7 +582,37 @@ public class VideoCipherService {
     public TransferResult splitAndMergeFile(Path sourceFile, Path outputFile, boolean keepTempParts)
             throws IOException {
         Path normalizedSource = validateReadableSource(sourceFile);
+        boolean autoStream = !keepTempParts && Files.size(normalizedSource) > AUTO_STREAMING_THRESHOLD_BYTES;
+        return splitAndMergeFile(normalizedSource, outputFile, keepTempParts, autoStream);
+    }
+
+    /**
+     * Lossless 100-byte split and merge with explicit control over streaming fast-path vs physical
+     * {@code .partN} temp files.
+     *
+     * @param sourceFile    input file (left untouched)
+     * @param outputFile    destination path
+     * @param keepTempParts {@code true} to retain per-run {@code .partN} files on disk
+     * @param streamingMode {@code true} to process strictly in 100-byte chunks via buffered streams
+     *                      with zero intermediate {@code .partN} disk files (cannot combine with
+     *                      {@code keepTempParts=true})
+     */
+    public TransferResult splitAndMergeFile(
+            Path sourceFile,
+            Path outputFile,
+            boolean keepTempParts,
+            boolean streamingMode
+    ) throws IOException {
+        Path normalizedSource = validateReadableSource(sourceFile);
         Path normalizedOutput = validateOutputPath(outputFile, normalizedSource);
+        if (streamingMode) {
+            if (keepTempParts) {
+                throw new IllegalArgumentException(
+                        "Khong the giu manh .partN vat ly khi bat che do streaming 100 byte."
+                );
+            }
+            return runStreaming100BytePipeline("BINARY", normalizedSource, normalizedOutput, false, null);
+        }
 
         SplitResult splitResult = splitFile(normalizedSource, false, null);
         boolean cleaned = false;
@@ -587,6 +660,8 @@ public class VideoCipherService {
     /**
      * Packs a video file into {@code vaultOutputFile} by splitting into 100-byte chunks, XORing
      * each valid chunk with {@code secretKey}, and merging into a single {@code .vault} file.
+     * Files larger than {@value #AUTO_STREAMING_THRESHOLD_BYTES} bytes automatically use the
+     * streaming 100-byte buffered pipeline when {@code keepTempParts} is {@code false}.
      *
      * @param sourceVideoFile input video file (left untouched)
      * @param vaultOutputFile destination {@code .vault} file path
@@ -602,8 +677,33 @@ public class VideoCipherService {
             boolean keepTempParts
     ) throws IOException {
         Path normalizedSource = validateReadableSource(sourceVideoFile);
+        boolean autoStream = !keepTempParts && Files.size(normalizedSource) > AUTO_STREAMING_THRESHOLD_BYTES;
+        return packVideoToVault(normalizedSource, vaultOutputFile, secretKey, keepTempParts, autoStream);
+    }
+
+    /**
+     * Packs a video file into {@code vaultOutputFile} with explicit control over streaming
+     * fast-path vs physical {@code .partN} temp files.
+     */
+    public TransferResult packVideoToVault(
+            Path sourceVideoFile,
+            Path vaultOutputFile,
+            String secretKey,
+            boolean keepTempParts,
+            boolean streamingMode
+    ) throws IOException {
+        Path normalizedSource = validateReadableSource(sourceVideoFile);
         Path normalizedVault = validateOutputPath(vaultOutputFile, normalizedSource);
         validateAndEncodeKey(secretKey);
+
+        if (streamingMode) {
+            if (keepTempParts) {
+                throw new IllegalArgumentException(
+                        "Khong the giu manh .partN vat ly khi bat che do streaming 100 byte."
+                );
+            }
+            return runStreaming100BytePipeline("PACK_VAULT", normalizedSource, normalizedVault, true, secretKey);
+        }
 
         SplitResult splitResult = splitFile(normalizedSource, true, secretKey);
         boolean cleaned = false;
@@ -629,6 +729,116 @@ public class VideoCipherService {
             }
             throw ex;
         }
+    }
+
+    /**
+     * High-speed buffered pipeline that reads sequentially in exact {@value #CHUNK_SIZE}-byte
+     * blocks ({@code byte[100]}), optionally XOR-transforms each block, and writes directly to
+     * a staging file before atomic replacement—eliminating 100,000+ tiny NTFS/Docker temp files
+     * for multi-megabyte videos while producing byte-for-byte identical output.
+     */
+    private TransferResult runStreaming100BytePipeline(
+            String mode,
+            Path normalizedSource,
+            Path normalizedOutput,
+            boolean applyXor,
+            String secretKey
+    ) throws IOException {
+        byte[] keyBytes = applyXor ? validateAndEncodeKey(secretKey) : null;
+        String fileName = normalizedSource.getFileName().toString();
+        Path parentDir = normalizedOutput.getParent();
+        if (parentDir != null) {
+            Files.createDirectories(parentDir);
+        }
+
+        Path stagingFile = Files.createTempFile(
+                parentDir != null ? parentDir : dataDir,
+                ".cinevault-stream-",
+                ".tmp"
+        );
+        // Logical marker path (never created on disk) so callers inspecting tempPartDirectory see it absent.
+        Path virtualPartDir = tempRootDir.resolve(
+                sanitizeDirPrefix(fileName) + "-stream-" + System.nanoTime()
+        ).normalize();
+
+        byte[] buffer = new byte[CHUNK_SIZE];
+        long totalBytes = 0L;
+        int totalParts = 0;
+        boolean published = false;
+
+        try {
+            try (InputStream in = new BufferedInputStream(new FileInputStream(normalizedSource.toFile()), IO_BUFFER_SIZE);
+                 BufferedOutputStream out = new BufferedOutputStream(
+                         new FileOutputStream(stagingFile.toFile()), IO_BUFFER_SIZE)) {
+                int bytesRead;
+                while ((bytesRead = readFullChunk(in, buffer)) > 0) {
+                    if (applyXor) {
+                        applyXorInPlace(buffer, bytesRead, keyBytes, totalBytes);
+                    }
+                    out.write(buffer, 0, bytesRead);
+                    totalBytes += bytesRead;
+                    totalParts++;
+                }
+            }
+            Files.move(stagingFile, normalizedOutput, StandardCopyOption.REPLACE_EXISTING);
+            published = true;
+        } finally {
+            if (!published) {
+                Files.deleteIfExists(stagingFile);
+            }
+        }
+
+        String splitStageLabel = applyXor ? "STREAMING_100B+XOR" : "STREAMING_100B";
+        String splitLog = String.format(
+                "[%s] source=%s | parts=%d | bytes=%d | chunk=%dB | ioBuffer=%dB%s",
+                splitStageLabel,
+                fileName,
+                totalParts,
+                totalBytes,
+                CHUNK_SIZE,
+                IO_BUFFER_SIZE,
+                applyXor ? " | " + XOR_DEMO_NOTE : ""
+        );
+        String mergeLog = String.format(
+                "[MERGE] output=%s | parts=%d | bytes=%d | mode=STREAMING_100B",
+                normalizedOutput.getFileName(),
+                totalParts,
+                totalBytes
+        );
+
+        SplitResult splitResult = new SplitResult(
+                normalizedSource,
+                virtualPartDir,
+                fileName,
+                List.of(),
+                totalParts,
+                totalBytes,
+                applyXor,
+                splitLog
+        );
+        MergeResult mergeResult = new MergeResult(
+                normalizedOutput,
+                totalParts,
+                totalBytes,
+                mergeLog,
+                true,
+                null,
+                null
+        );
+        List<String> logs = buildTransferLogs(mode, splitResult, mergeResult, true);
+        return new TransferResult(
+                normalizedSource,
+                mergeResult.getOutputPath(),
+                totalParts,
+                totalBytes,
+                applyXor,
+                splitResult,
+                mergeResult,
+                true,
+                true,
+                logs,
+                true
+        );
     }
 
     /**
@@ -685,8 +895,9 @@ public class VideoCipherService {
         boolean published = false;
 
         try {
-            try (FileInputStream in = new FileInputStream(normalizedVault.toFile());
-                 FileOutputStream out = new FileOutputStream(stagingFile.toFile())) {
+            try (InputStream in = new BufferedInputStream(new FileInputStream(normalizedVault.toFile()), IO_BUFFER_SIZE);
+                 BufferedOutputStream out = new BufferedOutputStream(
+                         new FileOutputStream(stagingFile.toFile()), IO_BUFFER_SIZE)) {
                 int bytesRead;
                 while ((bytesRead = readFullChunk(in, buffer)) > 0) {
                     applyXorInPlace(buffer, bytesRead, keyBytes, totalBytes);
@@ -847,7 +1058,7 @@ public class VideoCipherService {
      * Reads up to {@code buffer.length} bytes into {@code buffer}, looping across short reads until
      * either the buffer is full or EOF is reached.
      */
-    private static int readFullChunk(FileInputStream in, byte[] buffer) throws IOException {
+    private static int readFullChunk(InputStream in, byte[] buffer) throws IOException {
         int offset = 0;
         while (offset < buffer.length) {
             int n = in.read(buffer, offset, buffer.length - offset);
@@ -861,9 +1072,12 @@ public class VideoCipherService {
 
     private static void applyXorInPlace(byte[] buffer, int length, byte[] keyBytes, long streamOffset) {
         int keyLen = keyBytes.length;
+        int keyIdx = (int) (streamOffset % keyLen);
         for (int i = 0; i < length; i++) {
-            int keyIdx = (int) ((streamOffset + i) % keyLen);
             buffer[i] = (byte) (buffer[i] ^ keyBytes[keyIdx]);
+            if (++keyIdx == keyLen) {
+                keyIdx = 0;
+            }
         }
     }
 
@@ -1537,6 +1751,7 @@ public class VideoCipherService {
         private final boolean tempPartsCleaned;
         private final boolean completed;
         private final List<String> logs;
+        private final boolean streamingMode;
 
         public TransferResult(
                 Path sourcePath,
@@ -1550,6 +1765,23 @@ public class VideoCipherService {
                 boolean completed,
                 List<String> logs
         ) {
+            this(sourcePath, outputPath, totalParts, totalBytes, xorApplied, splitResult, mergeResult,
+                    tempPartsCleaned, completed, logs, false);
+        }
+
+        public TransferResult(
+                Path sourcePath,
+                Path outputPath,
+                int totalParts,
+                long totalBytes,
+                boolean xorApplied,
+                SplitResult splitResult,
+                MergeResult mergeResult,
+                boolean tempPartsCleaned,
+                boolean completed,
+                List<String> logs,
+                boolean streamingMode
+        ) {
             this.sourcePath = sourcePath;
             this.outputPath = outputPath;
             this.totalParts = totalParts;
@@ -1560,6 +1792,11 @@ public class VideoCipherService {
             this.tempPartsCleaned = tempPartsCleaned;
             this.completed = completed;
             this.logs = logs;
+            this.streamingMode = streamingMode;
+        }
+
+        public boolean isStreamingMode() {
+            return streamingMode;
         }
 
         public Path getSourcePath() {
