@@ -21,13 +21,31 @@ docker compose logs -f rmi-server web
 
 Mở Web Dashboard tại **`http://localhost:3060`**.
 
-Khi vừa cập nhật code (rebuild riêng dịch vụ web & RMI):
+### Cập nhật web 24/24 để dùng với appnhom5
+
+Mã cấp key và nhận yêu cầu từ app đã nằm trong `src/main/java`. Khi cập nhật bằng Git, bạn không cần giải nén `CapNhatWeb.zip`.
+
+1. Đưa commit có `MovieTcpBridgeServlet.java` vào nhánh dùng để triển khai. Trên máy chủ, mở thư mục `webnhoms5` chứa `compose.yaml`. Nếu repo đang theo dõi nhánh triển khai, chạy `git pull --ff-only`.
+2. Khi các dịch vụ phụ thuộc, gồm cả `rmi-server`, đang chạy, chỉ cần build và khởi động lại dịch vụ `web`. Web có thể gián đoạn ngắn khi container được thay thế. Các lệnh này giữ nguyên thư mục phim `shared_data`.
+
+   ```sh
+   docker compose build web
+   docker compose up -d --no-deps web
+   docker compose ps web
+   ```
+
+3. Mở [đường dẫn kiểm tra của app](https://www.manage365.click/movie-tcp). Phản hồi phải bắt đầu bằng `ACK|LIST` và kết thúc bằng `END`. Nếu nhận 404, kiểm tra bản web đã triển khai và đường dẫn chuyển tiếp của tên miền. Nếu nhận 502, xem `docker compose logs --tail=80 web` và kiểm tra kết nối tới M4.
+4. Trên máy người xem, mở **ChayApp.bat** trong `appnhom5`, giữ địa chỉ `https://www.manage365.click/`, chọn phim và bấm **Gửi yêu cầu xem phim**. Lấy key 6 chữ số trong **Hộp thư**, nhập vào ô **Nhập key** rồi bấm **Xem phim**. Không cần chạy `ChayServer.bat` khi dùng web 24/24.
+
+### Lệnh quản lý dịch vụ
+
+Nếu mã của cả web và RMI cùng thay đổi, build lại hai dịch vụ bằng lệnh sau.
 
 ```powershell
 docker compose up --build -d web rmi-server
 ```
 
-Dừng hệ thống:
+Dùng lệnh sau khi cần dừng toàn bộ hệ thống.
 
 ```powershell
 docker compose down
@@ -124,13 +142,14 @@ Webnhoms5/
 │   ├── com/cinevault/
 │   │   ├── core/          # VideoCipherService, HevcVideoService, EmployeeCsvService, DownloadSlotSyncService
 │   │   ├── net/           # TcpKeyLogServer/Client, MulticastAlertService, M56TcpControlServer/Client,
-│   │   │                  # CopyrightRemoteService, RmiCopyrightServer, VaultTransfer/Protocol/Notifier
+│   │   │                  # CopyrightRemoteService, RmiCopyrightServer, VaultTransfer/Protocol/Notifier,
+│   │   │                  # MovieRequestService, MovieTcpBridge
 │   │   └── benchmark/     # FormatBenchmark (C1), GzipBatchBenchmark (C6)
 │   └── com/mycompany/webnhoms5/
 │       ├── lifecycle/     # TcpLogServerLifecycleListener (:9999), CineVaultM56LifecycleListener (MC/RMI/:9095)
 │       ├── resources/     # VideoCipherResource, EmployeeCsvResource, DownloadSlotResource,
 │       │                  # TcpKeyLogResource, BenchmarkResource, DbHealthResource, JakartaEE11Resource
-│       └── web/           # M56TcpBridgeServlet (/m56-tcp)
+│       └── web/           # M56TcpBridgeServlet (/m56-tcp), MovieTcpBridgeServlet (/movie-tcp)
 ├── src/main/webapp/       # Giao diện Web Dashboard 7 Tab (index.html, css/cinevault.css, js/cinevault.js)
 ├── src/test/java/         # Bộ kiểm thử JUnit 5 (106 test; 3 test FFmpeg tự bỏ qua nếu chưa cài FFmpeg)
 ├── shared_data/           # Thư mục dữ liệu dùng chung (.mp4, .vault, decoded_*, employee.csv, server_log.txt)
@@ -149,7 +168,7 @@ Webnhoms5/
 | Dịch vụ | Cổng host | Biến môi trường chính | Vai trò |
 | --- | --- | --- | --- |
 | `web` (Payara Micro) | `3060` | `DB_*`, `SHARED_DATA_DIR=/app/shared_data`, `HOST_SHARED_DATA_DIR` *(tùy chọn)* | Web Dashboard 7 Tab (`http://localhost:3060`) |
-| `web` (`TcpKeyLogServer`) | `9999/tcp` | `TCP_LOG_AUTOSTART`, `TCP_LOG_HOST`, `TCP_LOG_PORT` | Nhận Key + Checksum, ghi `server_log.txt` |
+| `web` (`TcpKeyLogServer`) | `9999/tcp` | `TCP_LOG_AUTOSTART`, `TCP_LOG_HOST`, `TCP_LOG_PORT` | Ghi log M4, cấp key và truyền phim cho app |
 | `web` (`M56TcpControlServer`) | `9095/tcp` | `M56_TCP_AUTOSTART`, `M56_TCP_PORT` | Kênh TCP điều khiển Multicast & RMI |
 | `web` (`MulticastAlertService`) | `4446/udp` | `MULTICAST_GROUP=230.0.0.1`, `MULTICAST_PORT=4446`, `MULTICAST_TTL=1` | Phát/nhận Multicast cho `Node-01..03` |
 | `rmi-server` (`RmiCopyrightServer`) | `1099/tcp` | `RMI_HOST=rmi-server`, `RMI_PORT=1099`, `RMI_AUTO_START=false` | Máy chủ RMI `CopyrightService` độc lập |
@@ -191,6 +210,18 @@ Webnhoms5/
 | `tcp-log` | `GET /tcp-log/status`, `POST /tcp-log/send`, `GET/DELETE /tcp-log/logs` | Trạng thái TCP `:9999`, gửi Key + checksum, đọc/xóa `server_log.txt` |
 | `benchmarks` | `GET /benchmarks/samples`, `POST /benchmarks/format`, `POST /benchmarks/gzip-batch` | Chạy benchmark Chương 1 & Chương 6 |
 | khác | `GET /db`, `GET /jakartaee11` | Kiểm tra kết nối MySQL & Jakarta EE |
+
+### Kết nối appnhom5 qua `/movie-tcp`
+
+`MovieTcpBridgeServlet` nhận yêu cầu HTTPS tại đường dẫn gốc `/movie-tcp`. `MovieTcpBridge` mở Socket tới `TcpKeyLogServer` trong web. Máy người xem chỉ cần truy cập tên miền qua HTTPS.
+
+| Yêu cầu | Phản hồi |
+| --- | --- |
+| `GET /movie-tcp` hoặc lệnh `MOVIE\|LIST` | Danh sách tên và dung lượng các tệp `.vault` |
+| `MOVIE\|REQUEST\|tên.vault` | Mã yêu cầu và key 6 chữ số cho thư tương ứng |
+| `MOVIE\|WATCH\|tên.vault\|mã yêu cầu\|key` | Khi đúng phim và key, server gọi RMI rồi gửi gói phim kèm CRC32. Nếu từ chối, server trả `NACK`. |
+
+App gửi mỗi lệnh trên bằng một lần `POST /movie-tcp`, nội dung UTF-8, kiểu `application/octet-stream`. Key nằm trong nội dung yêu cầu. Server giữ tối đa 1.000 key gần nhất trong bộ nhớ. Sau khi khởi động lại web, người xem cần xin key mới.
 
 ### Giao thức TCP điều khiển (`M56TcpControlServer :9095` hoặc `/m56-tcp?cmd=...`)
 

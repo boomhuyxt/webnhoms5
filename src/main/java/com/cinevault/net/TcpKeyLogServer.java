@@ -55,6 +55,7 @@ public class TcpKeyLogServer {
     private final String bindHost;
     private final int configuredPort;
     private final Path logFilePath;
+    private final MovieRequestService movies;
     private final Object fileLock = new Object();
 
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -91,6 +92,7 @@ public class TcpKeyLogServer {
         this.bindHost = (bindHost == null || bindHost.isBlank()) ? DEFAULT_BIND_HOST : bindHost.trim();
         this.configuredPort = port;
         this.logFilePath = (logFilePath == null ? resolveDefaultLogFile() : logFilePath).toAbsolutePath().normalize();
+        this.movies = new MovieRequestService(this);
     }
 
     public static String resolveEnvBindHost() {
@@ -263,6 +265,11 @@ public class TcpKeyLogServer {
                 return;
             }
 
+            if (message.startsWith("MOVIE|")) {
+                movies.handle(message, socket, reader, writer, clientAddr);
+                return;
+            }
+
             String response = processMessage(message, clientAddr);
             writer.println(response);
         } catch (IOException e) {
@@ -339,7 +346,7 @@ public class TcpKeyLogServer {
                 clientAddr);
     }
 
-    private boolean appendLogLine(String line) {
+    boolean appendLogLine(String line) {
         synchronized (fileLock) {
             try {
                 ensureLogFileReady();
@@ -474,7 +481,7 @@ public class TcpKeyLogServer {
         return map;
     }
 
-    private static String readBoundedLine(BufferedReader reader, int maxLength) throws IOException {
+    static String readBoundedLine(BufferedReader reader, int maxLength) throws IOException {
         StringBuilder sb = new StringBuilder();
         int ch;
         while ((ch = reader.read()) != -1) {
