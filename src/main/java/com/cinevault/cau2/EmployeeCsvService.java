@@ -485,12 +485,28 @@ public class EmployeeCsvService {
         }
 
         List<EmployeeRecord> records = readAllEmployees();
+        return writeDelimitedCsv(records, normalizedOut, delimiter);
+    }
+
+    /**
+     * Writes an arbitrary list of {@link EmployeeRecord} rows (e.g. queried directly from MySQL)
+     * to {@code outputFile} with a single UTF-8 BOM and the specified delimiter ({@code ';'}
+     * quoted for Vietnamese Excel, or {@code ','} RFC 4180).
+     */
+    public static Path writeDelimitedCsv(List<EmployeeRecord> records, Path outputFile, char delimiter)
+            throws IOException {
+        Objects.requireNonNull(records, "records must not be null");
+        Objects.requireNonNull(outputFile, "outputFile must not be null");
+        if (delimiter != ';' && delimiter != ',') {
+            throw new IllegalArgumentException("Chỉ hỗ trợ dấu phân cách ';' hoặc ',' khi xuất CSV.");
+        }
+        Path normalizedOut = outputFile.toAbsolutePath().normalize();
         Path parent = normalizedOut.getParent();
         if (parent != null) {
             Files.createDirectories(parent);
         }
 
-        Path staging = Files.createTempFile(parent != null ? parent : dataDir, ".cinevault-excel-export-", ".tmp");
+        Path staging = Files.createTempFile(parent != null ? parent : DEFAULT_DATA_DIR, ".cinevault-excel-export-", ".tmp");
         boolean published = false;
         try {
             try (OutputStream out = new FileOutputStream(staging.toFile(), false)) {
@@ -499,23 +515,32 @@ public class EmployeeCsvService {
                 PrintWriter writer = new PrintWriter(new OutputStreamWriter(out, StandardCharsets.UTF_8), false);
                 boolean writerClosed = false;
                 try {
-                    writer.print(formatQuotedDelimitedRow(CSV_HEADERS, delimiter));
-                    writer.print(CSV_CRLF);
-                    for (EmployeeRecord rec : records) {
-                        writer.print(formatQuotedDelimitedRow(
-                                List.of(rec.getEmployeeId(), rec.getFullName(), rec.getPass(), rec.getRole()),
-                                delimiter
-                        ));
+                    if (delimiter == ';') {
+                        writer.print(formatQuotedDelimitedRow(CSV_HEADERS, delimiter));
                         writer.print(CSV_CRLF);
+                        for (EmployeeRecord rec : records) {
+                            writer.print(formatQuotedDelimitedRow(
+                                    List.of(rec.getEmployeeId(), rec.getFullName(), rec.getPass(), rec.getRole()),
+                                    delimiter
+                            ));
+                            writer.print(CSV_CRLF);
+                        }
+                    } else {
+                        writer.print(CSV_HEADER_LINE);
+                        writer.print(CSV_CRLF);
+                        for (EmployeeRecord rec : records) {
+                            writer.print(formatCsvRow(rec));
+                            writer.print(CSV_CRLF);
+                        }
                     }
                     writer.flush();
                     if (writer.checkError()) {
-                        throw new IOException("Lỗi ghi bản xuất Excel (PrintWriter.checkError=true): " + normalizedOut);
+                        throw new IOException("Lỗi ghi bản xuất CSV (PrintWriter.checkError=true): " + normalizedOut);
                     }
                     writer.close();
                     writerClosed = true;
                     if (writer.checkError()) {
-                        throw new IOException("Lỗi đóng luồng bản xuất Excel (PrintWriter.checkError=true): " + normalizedOut);
+                        throw new IOException("Lỗi đóng luồng bản xuất CSV (PrintWriter.checkError=true): " + normalizedOut);
                     }
                 } finally {
                     if (!writerClosed) {

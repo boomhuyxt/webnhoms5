@@ -4,7 +4,7 @@
   <div class="columns">
     <form class="card" id="accounts" autocomplete="off">
       <h2 data-icon="sheet">Tạo tài khoản Client</h2>
-      <p class="help">Điền hai cột <code>username</code> và <code>password</code> từ dòng 2 trong file mẫu. Mỗi dòng tạo một tài khoản đăng nhập app.</p>
+      <p class="help">Điền hai cột <code>username</code> và <code>password</code> từ dòng 2 trong file mẫu. Mỗi dòng tạo một tài khoản trong MySQL (<code>nhom5.taikhoan</code>).</p>
       <label class="upload excel" id="excel-drop">
         <input type="file" id="excel" name="excel" accept=".xlsx,.xls" required aria-label="Chọn file Excel chứa tài khoản">
         <span data-icon="sheet" class="drop-icon"></span>
@@ -28,21 +28,21 @@
     </form>
     <form class="card" id="employee" autocomplete="off">
       <h2 data-icon="users">Thêm nhân viên</h2>
-      <p class="help">Lưu thông tin nhân viên vào <code>employee.csv</code>; cột <code>pass</code> được băm PBKDF2 trước khi ghi. Danh sách này tách riêng với tài khoản đăng nhập app.</p>
-      <label>Mã nhân viên<input name="employeeId" required maxlength="40" placeholder="NV001"></label>
+      <p class="help">Lưu trực tiếp vào MySQL (<code>nhom5.taikhoan</code>); mật khẩu được băm PBKDF2-HMAC-SHA256. Khi bấm xuất mới lấy từ CSDL ra CSV/JSON/XML.</p>
+      <label>Mã nhân viên<input name="employeeId" required maxlength="64" placeholder="NV001"></label>
       <label>Họ và tên<input name="fullName" required maxlength="150" placeholder="Nguyễn Minh Anh"></label>
       <label for="employee-pass">pass</label>
       <div class="secret"><input type="password" id="employee-pass" name="pass" autocomplete="new-password" minlength="6" maxlength="128" placeholder="Nhập mật khẩu (6–128 ký tự)" required>
         <button type="button" class="icon-button toggle-secret" id="toggle-employee-pass" aria-label="Hiện mật khẩu" aria-pressed="false" data-icon="eye"></button></div>
       <label>Vai trò<select name="role"><option>Biên tập</option><option>Kỹ thuật</option><option>Kiểm duyệt</option></select></label>
-      <button type="submit" class="wide" data-icon="plus">Thêm vào danh sách</button>
+      <button type="submit" class="wide" data-icon="plus">Lưu vào database</button>
       <div class="notice" id="employee-note" role="status" hidden></div>
     </form>
   </div>
   <article class="card">
-    <div class="card-bar"><h2 data-icon="list">Danh sách nhân viên <span id="staff-count" class="count">0</span></h2>
+    <div class="card-bar"><h2 data-icon="list">Danh sách tài khoản &amp; nhân viên <span id="staff-count" class="count">0</span></h2>
       <div class="actions" id="exports">
-        <a class="button small" data-icon="download" href="resources/employees/export/excel-vn" download="employee.csv">Tải employee.csv</a>
+        <a class="button small" data-icon="download" href="resources/employees/export/excel-vn" download="employee.csv">Xuất employee.csv</a>
         <a class="button small" href="resources/employees/export/csv" download="employee-comma.csv">CSV dấu phẩy</a>
         <a class="button small" href="resources/employees/export/json" download>JSON</a>
         <a class="button small" href="resources/employees/export/xml" download>XML</a>
@@ -51,6 +51,6 @@
     <div class="table-wrap">
       <table><thead><tr><th>Mã nhân viên</th><th>Họ và tên</th><th>pass</th><th>Vai trò</th></tr></thead><tbody id="staff"></tbody></table>
     </div>
-    <p class="mini">Bản tải chính dùng dấu chấm phẩy cho Excel Việt Nam. Cả hai bản CSV đều có BOM UTF-8.</p>
+    <p class="mini">Toàn bộ danh sách và các tệp tải về (CSV, Excel VN, JSON, XML) đều được xuất trực tiếp từ MySQL <code>nhom5.taikhoan</code>; cột <code>pass</code> xuất ra dạng băm PBKDF2.</p>
   </article>
 </section>

@@ -3,8 +3,6 @@ package com.cinevault.cau2;
 import com.cinevault.benchmark.FormatBenchmark;
 import com.sun.net.httpserver.HttpExchange;
 import java.io.IOException;
-import java.io.OutputStream;
-import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -14,28 +12,25 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Scanner;
 import java.util.concurrent.Semaphore;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static com.cinevault.web.HttpIO.*;
 
-/** Câu 2. employee.csv chứa nhân sự. Excel chỉ dùng để cấp tài khoản Client trong MySQL. */
+/** Câu 2. Mọi tài khoản đều lưu vào MySQL (nhom5.taikhoan); khi xuất mới đọc từ DB ra CSV/JSON/XML. */
 public final class NhanSu {
     private static final String MASKED_PASS = "••••••";
     private final DBAccess db;
-    private final EmployeeCsvService csv;
     private final Semaphore importing = new Semaphore(1);
 
     public NhanSu(Path shared, DBAccess db) {
         this.db = db;
-        this.csv = new EmployeeCsvService(shared);
     }
 
-    public List<EmployeeCsvService.EmployeeRecord> list() throws IOException {
-        return csv.readAllEmployees();
+    public List<EmployeeCsvService.EmployeeRecord> list() throws SQLException {
+        return db.listAccounts();
     }
 
-    public List<Map<String, String>> listMasked() throws IOException {
+    public List<Map<String, String>> listMasked() throws SQLException {
         return list().stream().map(NhanSu::maskedView).toList();
     }
 
@@ -48,45 +43,53 @@ public final class NhanSu {
         return view;
     }
 
-    public synchronized Object add(HttpExchange e) throws IOException {
+    public synchronized Object add(HttpExchange e) throws IOException, SQLException {
         var body = json(e);
         String employeeId = EmployeeCsvService.validateRequiredText(text(body, "employeeId"), "Mã nhân viên");
+        if (!employeeId.matches("[\\p{L}\\p{M}\\p{N}_.@+-]{1,64}")) {
+            throw new IllegalArgumentException("Mã nhân viên dài 1–64 ký tự và không chứa khoảng trắng.");
+        }
         String fullName = EmployeeCsvService.validateRequiredText(text(body, "fullName"), "Họ và tên");
         String rawPass = body.has("pass") && body.get("pass").isJsonPrimitive()
                 ? body.get("pass").getAsString() : "";
         String validatedPass = EmployeeCsvService.validatePassword(rawPass);
         String role = EmployeeCsvService.validateRole(text(body, "role"));
-        if (list().stream().anyMatch(r -> r.getEmployeeId().equalsIgnoreCase(employeeId))) {
-            throw new IllegalArgumentException("Mã nhân viên này đã tồn tại.");
-        }
         for (String field : List.of(employeeId, fullName, role)) {
             if (field.length() > 150 || "=+-@".indexOf(field.charAt(0)) >= 0) {
                 throw new IllegalArgumentException("Mỗi ô tối đa 150 ký tự và không bắt đầu bằng dấu công thức.");
             }
         }
-        var values = List.of(employeeId, fullName, validatedPass, role);
-        try (var scanner = new Scanner(String.join("\n", values) + "\n");
-                var sink = new PrintStream(OutputStream.nullOutputStream())) {
-            var result = csv.promptAndAppend(scanner, sink, sink);
-            return Map.of("record", maskedView(result.getRecord()), "bytes", result.getFileSizeBytes(),
-                    "employees", listMasked());
+        char[] passChars = validatedPass.toCharArray();
+        try {
+            var created = db.createAccount(employeeId, fullName, passChars, role);
+            return Map.of("record", maskedView(created), "employees", listMasked());
+        } finally {
+            Arrays.fill(passChars, '\0');
         }
     }
 
-    public void export(HttpExchange e, String format) throws IOException {
-        if (list().isEmpty()) throw new IllegalArgumentException("Danh sách nhân sự đang trống.");
+    public void export(HttpExchange e, String format) throws IOException, SQLException {
+        var records = list();
+        if (records.isEmpty()) throw new IllegalArgumentException("Chưa có tài khoản nào trong cơ sở dữ liệu.");
         if ("csv".equals(format) || "excel-vn".equals(format)) {
-            Path file = "csv".equals(format) ? csv.getCsvPath() : csv.exportForExcelVn();
-            download(e, file, "csv".equals(format) ? "employee-comma.csv" : "employee.csv", "text/csv; charset=UTF-8");
+            Path tmp = Files.createTempFile("accounts-", ".csv");
+            try {
+                char delimiter = "csv".equals(format) ? ',' : ';';
+                EmployeeCsvService.writeDelimitedCsv(records, tmp, delimiter);
+                download(e, tmp, "csv".equals(format) ? "employee-comma.csv" : "employee.csv",
+                        "text/csv; charset=UTF-8");
+            } finally {
+                Files.deleteIfExists(tmp);
+            }
             return;
         }
         if (!"json".equals(format) && !"xml".equals(format)) {
             throw new IllegalArgumentException("Định dạng xuất không hợp lệ.");
         }
-        Path tmp = Files.createTempFile("employees-", "." + format);
+        Path tmp = Files.createTempFile("accounts-", "." + format);
         try {
-            if ("json".equals(format)) FormatBenchmark.writeJson(list(), tmp);
-            else FormatBenchmark.writeXml(list(), tmp);
+            if ("json".equals(format)) FormatBenchmark.writeJson(records, tmp);
+            else FormatBenchmark.writeXml(records, tmp);
             download(e, tmp, "employee." + format, "application/" + format + "; charset=UTF-8");
         } finally {
             Files.deleteIfExists(tmp);

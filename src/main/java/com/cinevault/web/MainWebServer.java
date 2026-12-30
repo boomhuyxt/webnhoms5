@@ -187,7 +187,7 @@ public final class MainWebServer {
                 number(data, "poolSize", 16, 1, 64));
     }
 
-    private synchronized Object formats(JsonObject data) throws IOException {
+    private synchronized Object formats(JsonObject data) throws IOException, SQLException {
         int count = number(data, "recordCount", 1000, 0, 10000);
         int runs = number(data, "measuredRuns", 5, 1, 20);
         var benchmark = new FormatBenchmark();

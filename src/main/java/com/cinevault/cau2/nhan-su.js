@@ -3,7 +3,7 @@ import { $, request, post, submit, notice, size, table, dropzone } from '../js/c
 function staff(rows) {
   $('staff-count').textContent = rows.length;
   $('exports').hidden = !rows.length;
-  table('staff',rows.map(row => [row.employeeId,row.fullName,row.pass,row.role]), 'Chưa có nhân viên. Thêm người đầu tiên bằng biểu mẫu phía trên.');
+  table('staff',rows.map(row => [row.employeeId,row.fullName,row.pass,row.role]), 'Chưa có tài khoản trong cơ sở dữ liệu.');
 }
 
 export async function loadStaff() {
@@ -18,12 +18,12 @@ function showEmployeePassword(visible) {
 }
 $('toggle-employee-pass').addEventListener('click',() => showEmployeePassword(employeePwd.type === 'password'));
 
-submit('employee', 'Đang ghi employee.csv…', async (data, form) => {
+submit('employee', 'Đang lưu vào MySQL…', async (data, form) => {
   const result = await post('employees', data);
   staff(result.employees);
   form.reset();
   showEmployeePassword(false);
-  notice('employee-note', 'Đã thêm ' + result.record.fullName + ' vào employee.csv.', 'good');
+  notice('employee-note', 'Đã lưu ' + result.record.fullName + ' vào bảng MySQL nhom5.taikhoan.', 'good');
 });
 
 const input = $('excel');
@@ -80,7 +80,8 @@ submit('accounts', 'Đang kiểm tra Excel và tạo tài khoản. Hãy giữ tr
       body:excel
     });
     displayFile(null);
-    notice('account-note','Đã tạo ' + result.created + ' tài khoản.\n' + result.usernames.join(', ') +
+    await loadStaff();
+    notice('account-note','Đã tạo ' + result.created + ' tài khoản trong MySQL.\n' + result.usernames.join(', ') +
         '\nCó thể đăng nhập ngay trên app bằng mật khẩu trong Excel.', 'good');
   } finally {
     controls.forEach(node => node.disabled = false);
