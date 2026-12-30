@@ -3,7 +3,7 @@ import { $, request, post, submit, notice, size, table, dropzone } from '../js/c
 function staff(rows) {
   $('staff-count').textContent = rows.length;
   $('exports').hidden = !rows.length;
-  table('staff',rows.map(row => [row.employeeId,row.fullName,row.pass,row.role]), 'Chưa có tài khoản trong cơ sở dữ liệu.');
+  table('staff',rows.map(row => [row.stt,row.fullName,row.pass,row.role]), 'Chưa có tài khoản trong cơ sở dữ liệu.');
 }
 
 export async function loadStaff() {
@@ -23,7 +23,7 @@ submit('employee', 'Đang lưu vào MySQL…', async (data, form) => {
   staff(result.employees);
   form.reset();
   showEmployeePassword(false);
-  notice('employee-note', 'Đã lưu ' + result.record.fullName + ' vào bảng MySQL nhom5.taikhoan.', 'good');
+  notice('employee-note', 'Đã lưu ' + result.record.fullName + ' (STT / Mã NV: ' + result.record.stt + ') vào bảng MySQL nhom5.taikhoan.', 'good');
 });
 
 const input = $('excel');

@@ -111,7 +111,7 @@ class EmployeeCsvServiceTest {
 
         String[] lines = textWithoutBom.split("\r\n");
         assertEquals(3, lines.length, "Expected exactly 1 header + 2 data rows");
-        assertEquals("Mã nhân viên,Họ và tên,pass,Vai trò", lines[0]);
+        assertEquals("STT (Mã nhân viên),Họ và tên,pass,Vai trò", lines[0]);
 
         for (String line : lines) {
             assertEquals(4, EmployeeCsvService.parseCsvLine(line).size());
@@ -279,7 +279,7 @@ class EmployeeCsvServiceTest {
         Path noNlCsv = dirNoNewline.resolve("employee.csv");
         ByteArrayOutputStream seed = new ByteArrayOutputStream();
         seed.write(EmployeeCsvService.UTF8_BOM);
-        seed.write(("Mã nhân viên,Họ và tên,pass,Vai trò\r\nNV01,Nguyễn An," + SAMPLE_HASH + ",Biên tập")
+        seed.write(("STT (Mã nhân viên),Họ và tên,pass,Vai trò\r\nNV01,Nguyễn An," + SAMPLE_HASH + ",Biên tập")
                 .getBytes(StandardCharsets.UTF_8));
         Files.write(noNlCsv, seed.toByteArray());
 
@@ -618,7 +618,7 @@ class EmployeeCsvServiceTest {
         Path csv = dataDir.resolve("employee.csv");
         ByteArrayOutputStream content = new ByteArrayOutputStream();
         content.write(EmployeeCsvService.UTF8_BOM);
-        content.write(("Mã nhân viên,Họ và tên,pass,Vai trò\r\n"
+        content.write(("STT (Mã nhân viên),Họ và tên,pass,Vai trò\r\n"
                 + "NV01,Nguyễn An," + SAMPLE_HASH + ",Biên tập\r\n"
                 + "NV02,Lê Bình," + SAMPLE_HASH + ",Quản trị\r\n").getBytes(StandardCharsets.UTF_8));
         Files.write(csv, content.toByteArray());
@@ -675,7 +675,7 @@ class EmployeeCsvServiceTest {
         String text = new String(raw, 3, raw.length - 3, StandardCharsets.UTF_8);
         String[] lines = text.split("\r\n");
         assertEquals(4, lines.length, "Expected 1 header + 3 employee rows");
-        assertEquals("\"Mã nhân viên\";\"Họ và tên\";\"pass\";\"Vai trò\"", lines[0]);
+        assertEquals("\"STT (Mã nhân viên)\";\"Họ và tên\";\"pass\";\"Vai trò\"", lines[0]);
         assertEquals("\"NV01\";\"Nguyễn An\";\"" + hashes.get("NV01") + "\";\"Biên tập\"", lines[1]);
         assertEquals("\"NV02\";\"Trần \"\"Minh\"\", Hà\";\"" + hashes.get("NV02") + "\";\"Kỹ thuật\"", lines[2]);
         assertEquals("\"NV03\";\"Lê \"\"Hoàng\"\", Phúc\";\"" + hashes.get("NV03") + "\";\"Kiểm duyệt\"", lines[3]);

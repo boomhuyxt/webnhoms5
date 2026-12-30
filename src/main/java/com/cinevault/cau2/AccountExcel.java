@@ -42,7 +42,7 @@ public final class AccountExcel implements AutoCloseable {
                 var sheet = workbook.getSheetAt(0);
                 Row header = sheet.getRow(0);
                 if (header == null || !isName(data.value(header, 0)) || !isPassword(data.value(header, 1))) {
-                    throw new InvalidSheet("Dòng 1 cần hai cột A và B lần lượt là username và password.");
+                    throw new InvalidSheet("Dòng 1 cần hai cột A và B lần lượt là Họ và tên (username) và password.");
                 }
                 var names = new HashMap<String, Integer>();
                 for (Row row : sheet) {
@@ -59,8 +59,9 @@ public final class AccountExcel implements AutoCloseable {
                     if (data.rows.size() >= MAX_ACCOUNTS) {
                         throw new InvalidSheet("Mỗi lần nhập tối đa " + MAX_ACCOUNTS + " tài khoản.");
                     }
-                    if (!user.matches("[\\p{L}\\p{M}\\p{N}_.@+-]{1,64}") || user.length() > 64) {
-                        throw new InvalidSheet("Dòng " + line + " cần tên đăng nhập dài 1–64 ký tự, không có khoảng trắng.");
+                    if (user.isEmpty() || user.length() > 150
+                            || user.chars().anyMatch(Character::isISOControl)) {
+                        throw new InvalidSheet("Dòng " + line + " cần Họ và tên (username) dài 1–150 ký tự, không xuống dòng.");
                     }
                     if ("root".equalsIgnoreCase(user)) {
                         throw new InvalidSheet("Dòng " + line + " dùng tên root dành riêng cho quản trị viên.");
@@ -118,7 +119,7 @@ public final class AccountExcel implements AutoCloseable {
     }
 
     private static boolean isName(String s) {
-        return List.of("username", "tendangnhap", "taikhoan", "tentaikhoan").contains(label(s));
+        return List.of("username", "tendangnhap", "taikhoan", "tentaikhoan", "hovaten", "hoten").contains(label(s));
     }
 
     private static boolean isPassword(String s) {

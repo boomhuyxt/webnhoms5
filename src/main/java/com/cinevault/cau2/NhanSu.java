@@ -30,14 +30,17 @@ public final class NhanSu {
         return db.listAccounts();
     }
 
-    public List<Map<String, String>> listMasked() throws SQLException {
+    public List<Map<String, Object>> listMasked() throws SQLException {
         return list().stream().map(NhanSu::maskedView).toList();
     }
 
-    private static Map<String, String> maskedView(EmployeeCsvService.EmployeeRecord r) {
-        var view = new LinkedHashMap<String, String>();
-        view.put("employeeId", r.getEmployeeId());
+    private static Map<String, Object> maskedView(EmployeeCsvService.EmployeeRecord r) {
+        var view = new LinkedHashMap<String, Object>();
+        String id = r.getEmployeeId();
+        view.put("stt", id.matches("[0-9]{1,9}") ? Integer.valueOf(id) : id);
+        view.put("employeeId", id);
         view.put("fullName", r.getFullName());
+        view.put("username", r.getFullName());
         view.put("pass", MASKED_PASS);
         view.put("role", r.getRole());
         return view;
@@ -45,23 +48,22 @@ public final class NhanSu {
 
     public synchronized Object add(HttpExchange e) throws IOException, SQLException {
         var body = json(e);
-        String employeeId = EmployeeCsvService.validateRequiredText(text(body, "employeeId"), "Mã nhân viên");
-        if (!employeeId.matches("[\\p{L}\\p{M}\\p{N}_.@+-]{1,64}")) {
-            throw new IllegalArgumentException("Mã nhân viên dài 1–64 ký tự và không chứa khoảng trắng.");
-        }
         String fullName = EmployeeCsvService.validateRequiredText(text(body, "fullName"), "Họ và tên");
+        if ("root".equalsIgnoreCase(fullName)) {
+            throw new IllegalArgumentException("Tên đăng nhập root dành riêng cho quản trị viên.");
+        }
         String rawPass = body.has("pass") && body.get("pass").isJsonPrimitive()
                 ? body.get("pass").getAsString() : "";
         String validatedPass = EmployeeCsvService.validatePassword(rawPass);
         String role = EmployeeCsvService.validateRole(text(body, "role"));
-        for (String field : List.of(employeeId, fullName, role)) {
+        for (String field : List.of(fullName, role)) {
             if (field.length() > 150 || "=+-@".indexOf(field.charAt(0)) >= 0) {
                 throw new IllegalArgumentException("Mỗi ô tối đa 150 ký tự và không bắt đầu bằng dấu công thức.");
             }
         }
         char[] passChars = validatedPass.toCharArray();
         try {
-            var created = db.createAccount(employeeId, fullName, passChars, role);
+            var created = db.createAccount(fullName, passChars, role);
             return Map.of("record", maskedView(created), "employees", listMasked());
         } finally {
             Arrays.fill(passChars, '\0');

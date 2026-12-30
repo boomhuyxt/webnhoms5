@@ -48,8 +48,8 @@ public class EmployeeCsvService {
     public static final Path DEFAULT_DATA_DIR = Path.of("shared_data");
     public static final String CSV_FILE_NAME = "employee.csv";
     public static final List<String> ALLOWED_ROLES = List.of("Biên tập", "Kỹ thuật", "Kiểm duyệt");
-    public static final List<String> CSV_HEADERS = List.of("Mã nhân viên", "Họ và tên", "pass", "Vai trò");
-    public static final String CSV_HEADER_LINE = "Mã nhân viên,Họ và tên,pass,Vai trò";
+    public static final List<String> CSV_HEADERS = List.of("STT (Mã nhân viên)", "Họ và tên", "pass", "Vai trò");
+    public static final String CSV_HEADER_LINE = "STT (Mã nhân viên),Họ và tên,pass,Vai trò";
     public static final int MIN_PASSWORD_LENGTH = 6;
     public static final int MAX_PASSWORD_LENGTH = 128;
     public static final int PBKDF2_ITERATIONS = 600_000;
@@ -600,7 +600,7 @@ public class EmployeeCsvService {
                 scanner,
                 out,
                 err,
-                "Nhập Mã nhân viên: ",
+                "Nhập STT (Mã nhân viên): ",
                 raw -> validateRequiredText(raw, "Mã nhân viên"),
                 stripLeadingBomOnFirstLine
         );
@@ -608,7 +608,7 @@ public class EmployeeCsvService {
                 scanner,
                 out,
                 err,
-                "Nhập Họ và tên: ",
+                "Nhập Họ và tên (username): ",
                 raw -> validateRequiredText(raw, "Họ và tên"),
                 false
         );
@@ -957,7 +957,7 @@ public class EmployeeCsvService {
 
     /**
      * Immutable employee record with four validated columns:
-     * {@code Mã nhân viên, Họ và tên, pass (PBKDF2 hash), Vai trò}.
+     * {@code STT (Mã nhân viên), Họ và tên (username), pass (PBKDF2 hash), Vai trò}.
      */
     public static final class EmployeeRecord {
         private final String employeeId;

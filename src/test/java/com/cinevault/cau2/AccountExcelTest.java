@@ -51,6 +51,19 @@ class AccountExcelTest {
         assertArrayEquals(new char[secret.length], secret);
     }
 
+    @Test void acceptsFullNameHeaderWithSpaces() throws IOException {
+        byte[] input = file(new XSSFWorkbook(), sheet -> {
+            sheet.getRow(0).getCell(0).setCellValue("Họ và tên");
+            sheet.getRow(0).getCell(1).setCellValue("Mật khẩu");
+            add(sheet, 1, "  Nguyễn Minh Anh  ", "secret123");
+        });
+        try (var data = AccountExcel.read(input)) {
+            assertEquals(1, data.rows().size());
+            assertEquals("Nguyễn Minh Anh", data.rows().get(0).username());
+            assertArrayEquals("secret123".toCharArray(), data.rows().get(0).password());
+        }
+    }
+
     @Test void oldExcelAcceptsVietnameseHeadersAndFormattedNumber() throws IOException {
         byte[] input = file(new HSSFWorkbook(), sheet -> {
             sheet.getRow(0).getCell(0).setCellValue("Tên đăng nhập");

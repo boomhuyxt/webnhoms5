@@ -4,7 +4,7 @@
   <div class="columns">
     <form class="card" id="accounts" autocomplete="off">
       <h2 data-icon="sheet">Tạo tài khoản Client</h2>
-      <p class="help">Điền hai cột <code>username</code> và <code>password</code> từ dòng 2 trong file mẫu. Mỗi dòng tạo một tài khoản trong MySQL (<code>nhom5.taikhoan</code>).</p>
+      <p class="help">Điền hai cột <code>Họ và tên</code> (hoặc <code>username</code>) và <code>password</code> từ dòng 2 trong file mẫu. Cột <code>stt</code> (Mã nhân viên) tự tăng trong MySQL (<code>nhom5.taikhoan</code>); Họ và tên lưu vào cột <code>username</code>.</p>
       <label class="upload excel" id="excel-drop">
         <input type="file" id="excel" name="excel" accept=".xlsx,.xls" required aria-label="Chọn file Excel chứa tài khoản">
         <span data-icon="sheet" class="drop-icon"></span>
@@ -21,16 +21,16 @@
       <button class="primary wide" data-icon="userPlus" type="submit" id="create">Tạo tài khoản từ Excel</button>
       <div class="notice" id="account-note" role="status" hidden></div>
       <details><summary>Quy tắc nhập tài khoản</summary>
-        <ul><li>Tên đăng nhập tối đa 64 ký tự, không chứa khoảng trắng. Dành riêng tên root cho quản trị viên.</li>
+        <ul><li>Họ và tên (<code>username</code>) dài 1–150 ký tự, cho phép dấu tiếng Việt và khoảng trắng. Dành riêng tên <code>root</code> cho quản trị viên.</li>
+          <li>Mã nhân viên (<code>stt</code>) do MySQL tự động cấp (1, 2, 3…).</li>
           <li>Mật khẩu dài 6–128 ký tự. Để ô dạng văn bản nếu bắt đầu bằng số 0.</li>
-          <li>Dùng một trang tính. Không dùng công thức. Nếu trùng tài khoản hoặc sai dữ liệu, sửa tệp rồi nhập lại cả danh sách.</li></ul>
+          <li>Dùng một trang tính. Không dùng công thức. Nếu trùng tên trong cùng tệp hoặc sai dữ liệu, sửa tệp rồi nhập lại cả danh sách.</li></ul>
       </details>
     </form>
     <form class="card" id="employee" autocomplete="off">
       <h2 data-icon="users">Thêm nhân viên</h2>
-      <p class="help">Lưu trực tiếp vào MySQL (<code>nhom5.taikhoan</code>); mật khẩu được băm PBKDF2-HMAC-SHA256. Khi bấm xuất mới lấy từ CSDL ra CSV/JSON/XML.</p>
-      <label>Mã nhân viên<input name="employeeId" required maxlength="64" placeholder="NV001"></label>
-      <label>Họ và tên<input name="fullName" required maxlength="150" placeholder="Nguyễn Minh Anh"></label>
+      <p class="help">Mã nhân viên (<code>stt</code>) được MySQL tự động tăng (1, 2, 3…); Họ và tên lưu vào cột <code>username</code> của bảng <code>nhom5.taikhoan</code>; mật khẩu băm PBKDF2-HMAC-SHA256.</p>
+      <label>Họ và tên (username)<input name="fullName" required maxlength="150" placeholder="Nguyễn Minh Anh"></label>
       <label for="employee-pass">pass</label>
       <div class="secret"><input type="password" id="employee-pass" name="pass" autocomplete="new-password" minlength="6" maxlength="128" placeholder="Nhập mật khẩu (6–128 ký tự)" required>
         <button type="button" class="icon-button toggle-secret" id="toggle-employee-pass" aria-label="Hiện mật khẩu" aria-pressed="false" data-icon="eye"></button></div>
@@ -49,8 +49,8 @@
       </div>
     </div>
     <div class="table-wrap">
-      <table><thead><tr><th>Mã nhân viên</th><th>Họ và tên</th><th>pass</th><th>Vai trò</th></tr></thead><tbody id="staff"></tbody></table>
+      <table><thead><tr><th>STT (Mã NV)</th><th>Họ và tên (username)</th><th>pass</th><th>Vai trò</th></tr></thead><tbody id="staff"></tbody></table>
     </div>
-    <p class="mini">Toàn bộ danh sách và các tệp tải về (CSV, Excel VN, JSON, XML) đều được xuất trực tiếp từ MySQL <code>nhom5.taikhoan</code>; cột <code>pass</code> xuất ra dạng băm PBKDF2.</p>
+    <p class="mini">Trong MySQL <code>nhom5.taikhoan</code>, cột <code>stt</code> (tự tăng) chính là Mã nhân viên và cột <code>username</code> lưu Họ và tên (riêng quản trị giữ <code>root</code>). Mọi tệp tải về (CSV, Excel VN, JSON, XML) đều xuất trực tiếp từ CSDL; cột <code>pass</code> dạng băm PBKDF2.</p>
   </article>
 </section>

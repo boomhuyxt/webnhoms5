@@ -99,7 +99,7 @@ public class FormatBenchmark {
         }
         List<EmployeeRecord> list = new ArrayList<>(recordCount);
         for (int i = 0; i < recordCount; i++) {
-            String id = String.format(Locale.ROOT, "NV%05d", i + 1);
+            String id = String.valueOf(i + 1);
             String baseName = SAMPLE_NAMES[i % SAMPLE_NAMES.length];
             String fullName = (i < SAMPLE_NAMES.length) ? baseName : (baseName + " #" + (i + 1));
             String passHash = SAMPLE_PASS_HASHES[i % SAMPLE_PASS_HASHES.length];
@@ -200,7 +200,7 @@ public class FormatBenchmark {
             }
             List<EmployeeRecord> result = new ArrayList<>(dtos.size());
             for (EmployeeDto dto : dtos) {
-                if (dto == null || dto.maNhanVien == null || dto.hoVaTen == null
+                if (dto == null || dto.stt == null || dto.hoVaTen == null
                         || dto.pass == null || dto.vaiTro == null) {
                     throw new IOException("Phần tử JSON thiếu trường nhân sự bắt buộc.");
                 }
@@ -227,7 +227,7 @@ public class FormatBenchmark {
                 xml.writeCharacters("\n");
                 for (EmployeeRecord rec : records) {
                     xml.writeStartElement("employee");
-                    writeXmlElement(xml, "maNhanVien", rec.getEmployeeId());
+                    writeXmlElement(xml, "stt", rec.getEmployeeId());
                     writeXmlElement(xml, "hoVaTen", rec.getFullName());
                     writeXmlElement(xml, "pass", rec.getPass());
                     writeXmlElement(xml, "vaiTro", rec.getRole());
@@ -261,7 +261,7 @@ public class FormatBenchmark {
             XMLStreamReader xml = factory.createXMLStreamReader(reader);
             try {
                 String currentTag = null;
-                String maNhanVien = null;
+                String stt = null;
                 String hoVaTen = null;
                 String pass = null;
                 String vaiTro = null;
@@ -273,12 +273,12 @@ public class FormatBenchmark {
                         case XMLStreamConstants.START_ELEMENT -> {
                             String name = xml.getLocalName();
                             if ("employee".equals(name)) {
-                                maNhanVien = null;
+                                stt = null;
                                 hoVaTen = null;
                                 pass = null;
                                 vaiTro = null;
                                 currentTag = null;
-                            } else if ("maNhanVien".equals(name) || "hoVaTen".equals(name)
+                            } else if ("stt".equals(name) || "hoVaTen".equals(name)
                                     || "pass".equals(name) || "vaiTro".equals(name)) {
                                 currentTag = name;
                                 textBuf.setLength(0);
@@ -291,8 +291,8 @@ public class FormatBenchmark {
                         }
                         case XMLStreamConstants.END_ELEMENT -> {
                             String name = xml.getLocalName();
-                            if ("maNhanVien".equals(name)) {
-                                maNhanVien = textBuf.toString();
+                            if ("stt".equals(name)) {
+                                stt = textBuf.toString();
                                 currentTag = null;
                             } else if ("hoVaTen".equals(name)) {
                                 hoVaTen = textBuf.toString();
@@ -304,10 +304,10 @@ public class FormatBenchmark {
                                 vaiTro = textBuf.toString();
                                 currentTag = null;
                             } else if ("employee".equals(name)) {
-                                if (maNhanVien == null || hoVaTen == null || pass == null || vaiTro == null) {
+                                if (stt == null || hoVaTen == null || pass == null || vaiTro == null) {
                                     throw new IOException("Phần tử <employee> thiếu trường bắt buộc trong XML.");
                                 }
-                                result.add(new EmployeeRecord(maNhanVien, hoVaTen, pass, vaiTro));
+                                result.add(new EmployeeRecord(stt, hoVaTen, pass, vaiTro));
                             }
                         }
                         default -> {
@@ -667,14 +667,14 @@ public class FormatBenchmark {
     }
 
     private static final class EmployeeDto {
-        String maNhanVien;
+        String stt;
         String hoVaTen;
         String pass;
         String vaiTro;
 
         static EmployeeDto fromRecord(EmployeeRecord r) {
             EmployeeDto dto = new EmployeeDto();
-            dto.maNhanVien = r.getEmployeeId();
+            dto.stt = r.getEmployeeId();
             dto.hoVaTen = r.getFullName();
             dto.pass = r.getPass();
             dto.vaiTro = r.getRole();
@@ -682,7 +682,7 @@ public class FormatBenchmark {
         }
 
         EmployeeRecord toRecord() {
-            return new EmployeeRecord(maNhanVien, hoVaTen, pass, vaiTro);
+            return new EmployeeRecord(stt, hoVaTen, pass, vaiTro);
         }
     }
 
