@@ -83,6 +83,8 @@ async function navigate() {
   if (active === 'cau2' && page.id !== 'cau2') {
     $('admin-pass').value = '';
     if ($('admin-pass').type === 'text') $('toggle-secret').click();
+    $('employee-pass').value = '';
+    if ($('employee-pass').type === 'text') $('toggle-employee-pass').click();
   }
   if (active === 'cau1' && page.id !== 'cau1') $('player').pause();
   active = page.id;

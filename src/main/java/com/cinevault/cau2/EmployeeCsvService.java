@@ -14,11 +14,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -26,6 +30,10 @@ import java.util.Objects;
 import java.util.Scanner;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
 
 /**
  * Core employee CSV validation, console input ({@link Scanner}), and UTF-8 with BOM export service
@@ -40,12 +48,19 @@ public class EmployeeCsvService {
     public static final Path DEFAULT_DATA_DIR = Path.of("shared_data");
     public static final String CSV_FILE_NAME = "employee.csv";
     public static final List<String> ALLOWED_ROLES = List.of("Biên tập", "Kỹ thuật", "Kiểm duyệt");
-    public static final List<String> CSV_HEADERS = List.of("Mã NV", "Họ tên", "Vai trò", "Ca trực");
-    public static final String CSV_HEADER_LINE = "Mã NV,Họ tên,Vai trò,Ca trực";
+    public static final List<String> CSV_HEADERS = List.of("Mã nhân viên", "Họ và tên", "pass", "Vai trò");
+    public static final String CSV_HEADER_LINE = "Mã nhân viên,Họ và tên,pass,Vai trò";
+    public static final int MIN_PASSWORD_LENGTH = 6;
+    public static final int MAX_PASSWORD_LENGTH = 128;
+    public static final int PBKDF2_ITERATIONS = 600_000;
+    public static final String PASSWORD_HASH_PREFIX = "pbkdf2_sha256";
     public static final byte[] UTF8_BOM = new byte[] { (byte) 0xEF, (byte) 0xBB, (byte) 0xBF };
 
     private static final String CSV_CRLF = "\r\n";
     private static final Locale VI_LOCALE = Locale.forLanguageTag("vi-VN");
+    private static final SecureRandom PASSWORD_RANDOM = new SecureRandom();
+    private static final Pattern PASSWORD_HASH_PATTERN =
+            Pattern.compile("^pbkdf2_sha256\\$([1-9][0-9]{0,7})\\$([0-9a-f]{32})\\$([0-9a-f]{64})$");
     private static final Object LOCK_REGISTRY_GUARD = new Object();
     private static final List<JvmFileLockEntry> ACTIVE_FILE_LOCKS = new ArrayList<>();
 
@@ -83,30 +98,143 @@ public class EmployeeCsvService {
     }
 
     /**
-     * Validates and normalizes all four employee fields without touching the filesystem.
+     * Validates and normalizes all four stored employee fields without touching the filesystem.
      *
-     * <p>Trims leading and trailing whitespace while preserving internal spaces between words.
-     * Rejects empty/blank fields, embedded line breaks, and roles outside
-     * {@link #ALLOWED_ROLES}.</p>
-     *
-     * @param employeeId Mã NV
-     * @param fullName   Họ tên
-     * @param role       Vai trò ({@code Biên tập} / {@code Kỹ thuật} / {@code Kiểm duyệt})
-     * @param shift      Ca trực
-     * @return validated immutable {@link EmployeeRecord}
-     * @throws ValidationException if any field is empty or the role is not in the allowed list
+     * <p>The {@code pass} column stored in CSV must already be a valid PBKDF2-HMAC-SHA256 hash.
+     * To accept a raw password from user input and hash it before storage, use
+     * {@link #createEmployeeWithRawPassword(String, String, String, String)}.</p>
      */
     public EmployeeRecord validateEmployee(
             String employeeId,
             String fullName,
-            String role,
-            String shift
+            String passHash,
+            String role
     ) {
-        String normalizedId = validateRequiredText(employeeId, "Mã NV");
-        String normalizedName = validateRequiredText(fullName, "Họ tên");
+        String normalizedId = validateRequiredText(employeeId, "Mã nhân viên");
+        String normalizedName = validateRequiredText(fullName, "Họ và tên");
+        String normalizedPassHash = validatePasswordHash(passHash);
         String normalizedRole = validateRole(role);
-        String normalizedShift = validateRequiredText(shift, "Ca trực");
-        return new EmployeeRecord(normalizedId, normalizedName, normalizedRole, normalizedShift);
+        return new EmployeeRecord(normalizedId, normalizedName, normalizedPassHash, normalizedRole);
+    }
+
+    /**
+     * Validates raw user input and hashes {@code rawPass} with PBKDF2-HMAC-SHA256 using a fresh
+     * 16-byte random salt so plaintext passwords are never persisted.
+     */
+    public EmployeeRecord createEmployeeWithRawPassword(
+            String employeeId,
+            String fullName,
+            String rawPass,
+            String role
+    ) {
+        String normalizedId = validateRequiredText(employeeId, "Mã nhân viên");
+        String normalizedName = validateRequiredText(fullName, "Họ và tên");
+        String validatedRawPass = validatePassword(rawPass);
+        String normalizedRole = validateRole(role);
+        return new EmployeeRecord(normalizedId, normalizedName, hashPassword(validatedRawPass), normalizedRole);
+    }
+
+    /**
+     * Validates a raw password: rejects null/blank values, control characters or line separators,
+     * and enforces length between {@value #MIN_PASSWORD_LENGTH} and {@value #MAX_PASSWORD_LENGTH}.
+     */
+    public static String validatePassword(String rawPass) {
+        if (rawPass == null || rawPass.isBlank()) {
+            throw new ValidationException("pass", "pass không được để trống.");
+        }
+        if (containsForbiddenLineSeparatorOrNul(rawPass)
+                || rawPass.chars().anyMatch(Character::isISOControl)) {
+            throw new ValidationException(
+                    "pass",
+                    "pass không được chứa ký tự điều khiển hoặc ký tự xuống dòng."
+            );
+        }
+        if (rawPass.length() < MIN_PASSWORD_LENGTH || rawPass.length() > MAX_PASSWORD_LENGTH) {
+            throw new ValidationException(
+                    "pass",
+                    "pass phải dài từ " + MIN_PASSWORD_LENGTH + " đến " + MAX_PASSWORD_LENGTH + " ký tự."
+            );
+        }
+        return rawPass;
+    }
+
+    /**
+     * Validates that a stored {@code pass} value is in {@code pbkdf2_sha256$<iter>$<salt>$<hash>} format.
+     */
+    public static String validatePasswordHash(String passHash) {
+        if (passHash == null || passHash.isBlank()) {
+            throw new ValidationException("pass", "pass không được để trống.");
+        }
+        if (!PASSWORD_HASH_PATTERN.matcher(passHash).matches()) {
+            throw new ValidationException(
+                    "pass",
+                    "pass lưu trữ phải là bản băm PBKDF2-HMAC-SHA256 hợp lệ."
+            );
+        }
+        return passHash;
+    }
+
+    /**
+     * Hashes a validated raw password with PBKDF2-HMAC-SHA256 ({@value #PBKDF2_ITERATIONS} rounds,
+     * random 16-byte salt, 256-bit derived key).
+     */
+    public static String hashPassword(String rawPass) {
+        String valid = validatePassword(rawPass);
+        byte[] salt = new byte[16];
+        PASSWORD_RANDOM.nextBytes(salt);
+        char[] chars = valid.toCharArray();
+        byte[] derived = null;
+        try {
+            derived = derivePbkdf2(chars, salt, PBKDF2_ITERATIONS);
+            HexFormat hex = HexFormat.of();
+            return PASSWORD_HASH_PREFIX + "$" + PBKDF2_ITERATIONS + "$"
+                    + hex.formatHex(salt) + "$" + hex.formatHex(derived);
+        } finally {
+            Arrays.fill(chars, '\0');
+            if (derived != null) {
+                Arrays.fill(derived, (byte) 0);
+            }
+        }
+    }
+
+    /**
+     * Verifies a raw password against a stored {@code pbkdf2_sha256$<iter>$<salt>$<hash>} value
+     * in constant time.
+     */
+    public static boolean verifyPassword(String rawPass, String storedHash) {
+        if (rawPass == null || rawPass.isEmpty() || storedHash == null) {
+            return false;
+        }
+        Matcher matcher = PASSWORD_HASH_PATTERN.matcher(storedHash);
+        if (!matcher.matches()) {
+            return false;
+        }
+        int iterations = Integer.parseInt(matcher.group(1));
+        HexFormat hex = HexFormat.of();
+        byte[] salt = hex.parseHex(matcher.group(2));
+        byte[] expected = hex.parseHex(matcher.group(3));
+        char[] chars = rawPass.toCharArray();
+        byte[] computed = null;
+        try {
+            computed = derivePbkdf2(chars, salt, iterations);
+            return MessageDigest.isEqual(computed, expected);
+        } finally {
+            Arrays.fill(chars, '\0');
+            if (computed != null) {
+                Arrays.fill(computed, (byte) 0);
+            }
+        }
+    }
+
+    private static byte[] derivePbkdf2(char[] secret, byte[] salt, int iterations) {
+        PBEKeySpec spec = new PBEKeySpec(secret, salt, iterations, 256);
+        try {
+            return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
+        } catch (GeneralSecurityException ex) {
+            throw new IllegalStateException("JDK thiếu PBKDF2WithHmacSHA256.", ex);
+        } finally {
+            spec.clearPassword();
+        }
     }
 
     /**
@@ -151,29 +279,24 @@ public class EmployeeCsvService {
     }
 
     /**
-     * Validates the four fields and appends one record to {@code employee.csv} using UTF-8 with
-     * BOM written once at the start of a new or empty file and a single 4-column header row.
-     *
-     * <p>If validation fails, throws {@link ValidationException} before opening or modifying
-     * {@code employee.csv}, guaranteeing prior data remains intact.</p>
-     *
-     * @throws ValidationException if input validation fails
-     * @throws IOException         if opening, writing, flushing, or closing the CSV file fails
+     * Validates the four fields, hashes {@code rawPass} with PBKDF2-HMAC-SHA256, and appends one
+     * record to {@code employee.csv} using UTF-8 with BOM written once at the start of a new or
+     * empty file and a single 4-column header row.
      */
     public AppendResult appendEmployee(
             String employeeId,
             String fullName,
-            String role,
-            String shift
+            String rawPass,
+            String role
     ) throws IOException {
-        EmployeeRecord record = validateEmployee(employeeId, fullName, role, shift);
+        EmployeeRecord record = createEmployeeWithRawPassword(employeeId, fullName, rawPass, role);
         return appendEmployee(record);
     }
 
     /**
-     * Appends a validated {@link EmployeeRecord} to {@code employee.csv} using
-     * {@link PrintWriter} wrapping {@link OutputStreamWriter} (UTF-8) and verifies
-     * {@link PrintWriter#checkError()} before reporting success.
+     * Appends a validated {@link EmployeeRecord} (with already-hashed {@code pass}) to
+     * {@code employee.csv} using {@link PrintWriter} wrapping {@link OutputStreamWriter} (UTF-8)
+     * and verifies {@link PrintWriter#checkError()} before reporting success.
      */
     public AppendResult appendEmployee(EmployeeRecord record) throws IOException {
         Objects.requireNonNull(record, "record must not be null");
@@ -181,8 +304,8 @@ public class EmployeeCsvService {
         EmployeeRecord validated = validateEmployee(
                 record.getEmployeeId(),
                 record.getFullName(),
-                record.getRole(),
-                record.getShift()
+                record.getPass(),
+                record.getRole()
         );
 
         try (JvmFileLockHandle ignored = acquireJvmFileLock(csvPath)) {
@@ -380,7 +503,7 @@ public class EmployeeCsvService {
                     writer.print(CSV_CRLF);
                     for (EmployeeRecord rec : records) {
                         writer.print(formatQuotedDelimitedRow(
-                                List.of(rec.getEmployeeId(), rec.getFullName(), rec.getRole(), rec.getShift()),
+                                List.of(rec.getEmployeeId(), rec.getFullName(), rec.getPass(), rec.getRole()),
                                 delimiter
                         ));
                         writer.print(CSV_CRLF);
@@ -452,16 +575,24 @@ public class EmployeeCsvService {
                 scanner,
                 out,
                 err,
-                "Nhập Mã NV: ",
-                raw -> validateRequiredText(raw, "Mã NV"),
+                "Nhập Mã nhân viên: ",
+                raw -> validateRequiredText(raw, "Mã nhân viên"),
                 stripLeadingBomOnFirstLine
         );
         String fullName = promptField(
                 scanner,
                 out,
                 err,
-                "Nhập Họ tên: ",
-                raw -> validateRequiredText(raw, "Họ tên"),
+                "Nhập Họ và tên: ",
+                raw -> validateRequiredText(raw, "Họ và tên"),
+                false
+        );
+        String rawPass = promptField(
+                scanner,
+                out,
+                err,
+                "Nhập pass (6-128 ký tự): ",
+                EmployeeCsvService::validatePassword,
                 false
         );
         String role = promptField(
@@ -472,16 +603,8 @@ public class EmployeeCsvService {
                 EmployeeCsvService::validateRole,
                 false
         );
-        String shift = promptField(
-                scanner,
-                out,
-                err,
-                "Nhập Ca trực: ",
-                raw -> validateRequiredText(raw, "Ca trực"),
-                false
-        );
 
-        AppendResult result = appendEmployee(employeeId, fullName, role, shift);
+        AppendResult result = appendEmployee(employeeId, fullName, rawPass, role);
         out.println(result.getLogLine());
         return result;
     }
@@ -495,8 +618,8 @@ public class EmployeeCsvService {
                 ",",
                 escapeCsvField(record.getEmployeeId()),
                 escapeCsvField(record.getFullName()),
-                escapeCsvField(record.getRole()),
-                escapeCsvField(record.getShift())
+                escapeCsvField(record.getPass()),
+                escapeCsvField(record.getRole())
         );
     }
 
@@ -808,19 +931,20 @@ public class EmployeeCsvService {
     }
 
     /**
-     * Immutable employee record with four validated columns.
+     * Immutable employee record with four validated columns:
+     * {@code Mã nhân viên, Họ và tên, pass (PBKDF2 hash), Vai trò}.
      */
     public static final class EmployeeRecord {
         private final String employeeId;
         private final String fullName;
+        private final String pass;
         private final String role;
-        private final String shift;
 
-        public EmployeeRecord(String employeeId, String fullName, String role, String shift) {
+        public EmployeeRecord(String employeeId, String fullName, String pass, String role) {
             this.employeeId = Objects.requireNonNull(employeeId, "employeeId must not be null");
             this.fullName = Objects.requireNonNull(fullName, "fullName must not be null");
+            this.pass = Objects.requireNonNull(pass, "pass must not be null");
             this.role = Objects.requireNonNull(role, "role must not be null");
-            this.shift = Objects.requireNonNull(shift, "shift must not be null");
         }
 
         public String getEmployeeId() {
@@ -831,12 +955,12 @@ public class EmployeeCsvService {
             return fullName;
         }
 
-        public String getRole() {
-            return role;
+        public String getPass() {
+            return pass;
         }
 
-        public String getShift() {
-            return shift;
+        public String getRole() {
+            return role;
         }
 
         @Override
@@ -849,13 +973,13 @@ public class EmployeeCsvService {
             }
             return employeeId.equals(that.employeeId)
                     && fullName.equals(that.fullName)
-                    && role.equals(that.role)
-                    && shift.equals(that.shift);
+                    && pass.equals(that.pass)
+                    && role.equals(that.role);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(employeeId, fullName, role, shift);
+            return Objects.hash(employeeId, fullName, pass, role);
         }
 
         @Override
@@ -863,8 +987,8 @@ public class EmployeeCsvService {
             return "EmployeeRecord{"
                     + "employeeId='" + employeeId + '\''
                     + ", fullName='" + fullName + '\''
+                    + ", pass='***'"
                     + ", role='" + role + '\''
-                    + ", shift='" + shift + '\''
                     + '}';
         }
     }
@@ -1044,7 +1168,7 @@ public class EmployeeCsvService {
                     for (int i = 0; i < records.size(); i++) {
                         EmployeeRecord r = records.get(i);
                         out.printf("%d) %s | %s | %s | %s%n",
-                                i + 1, r.getEmployeeId(), r.getFullName(), r.getRole(), r.getShift());
+                                i + 1, r.getEmployeeId(), r.getFullName(), "***", r.getRole());
                     }
                 }
                 case "export-excel-vn" -> {

@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -20,6 +21,7 @@ import static com.cinevault.web.HttpIO.*;
 
 /** Câu 2. employee.csv chứa nhân sự. Excel chỉ dùng để cấp tài khoản Client trong MySQL. */
 public final class NhanSu {
+    private static final String MASKED_PASS = "••••••";
     private final DBAccess db;
     private final EmployeeCsvService csv;
     private final Semaphore importing = new Semaphore(1);
@@ -33,23 +35,41 @@ public final class NhanSu {
         return csv.readAllEmployees();
     }
 
+    public List<Map<String, String>> listMasked() throws IOException {
+        return list().stream().map(NhanSu::maskedView).toList();
+    }
+
+    private static Map<String, String> maskedView(EmployeeCsvService.EmployeeRecord r) {
+        var view = new LinkedHashMap<String, String>();
+        view.put("employeeId", r.getEmployeeId());
+        view.put("fullName", r.getFullName());
+        view.put("pass", MASKED_PASS);
+        view.put("role", r.getRole());
+        return view;
+    }
+
     public synchronized Object add(HttpExchange e) throws IOException {
         var body = json(e);
-        var record = csv.validateEmployee(text(body, "employeeId"), text(body, "fullName"),
-                text(body, "role"), text(body, "shift"));
-        if (list().stream().anyMatch(r -> r.getEmployeeId().equalsIgnoreCase(record.getEmployeeId()))) {
+        String employeeId = EmployeeCsvService.validateRequiredText(text(body, "employeeId"), "Mã nhân viên");
+        String fullName = EmployeeCsvService.validateRequiredText(text(body, "fullName"), "Họ và tên");
+        String rawPass = body.has("pass") && body.get("pass").isJsonPrimitive()
+                ? body.get("pass").getAsString() : "";
+        String validatedPass = EmployeeCsvService.validatePassword(rawPass);
+        String role = EmployeeCsvService.validateRole(text(body, "role"));
+        if (list().stream().anyMatch(r -> r.getEmployeeId().equalsIgnoreCase(employeeId))) {
             throw new IllegalArgumentException("Mã nhân viên này đã tồn tại.");
         }
-        var values = List.of(record.getEmployeeId(), record.getFullName(), record.getRole(), record.getShift());
-        for (String field : values) {
+        for (String field : List.of(employeeId, fullName, role)) {
             if (field.length() > 150 || "=+-@".indexOf(field.charAt(0)) >= 0) {
                 throw new IllegalArgumentException("Mỗi ô tối đa 150 ký tự và không bắt đầu bằng dấu công thức.");
             }
         }
+        var values = List.of(employeeId, fullName, validatedPass, role);
         try (var scanner = new Scanner(String.join("\n", values) + "\n");
                 var sink = new PrintStream(OutputStream.nullOutputStream())) {
             var result = csv.promptAndAppend(scanner, sink, sink);
-            return Map.of("record", result.getRecord(), "bytes", result.getFileSizeBytes(), "employees", list());
+            return Map.of("record", maskedView(result.getRecord()), "bytes", result.getFileSizeBytes(),
+                    "employees", listMasked());
         }
     }
 

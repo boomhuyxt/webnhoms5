@@ -3,17 +3,26 @@ import { $, request, post, submit, notice, size, table, dropzone } from '../js/c
 function staff(rows) {
   $('staff-count').textContent = rows.length;
   $('exports').hidden = !rows.length;
-  table('staff',rows.map(row => [row.employeeId,row.fullName,row.role,row.shift]), 'Chưa có nhân viên. Thêm người đầu tiên bằng biểu mẫu phía trên.');
+  table('staff',rows.map(row => [row.employeeId,row.fullName,row.pass,row.role]), 'Chưa có nhân viên. Thêm người đầu tiên bằng biểu mẫu phía trên.');
 }
 
 export async function loadStaff() {
   staff((await request('employees')).employees);
 }
 
+const employeePwd = $('employee-pass');
+function showEmployeePassword(visible) {
+  employeePwd.type = visible ? 'text' : 'password';
+  $('toggle-employee-pass').setAttribute('aria-pressed',String(visible));
+  $('toggle-employee-pass').setAttribute('aria-label',visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+}
+$('toggle-employee-pass').addEventListener('click',() => showEmployeePassword(employeePwd.type === 'password'));
+
 submit('employee', 'Đang ghi employee.csv…', async (data, form) => {
   const result = await post('employees', data);
   staff(result.employees);
   form.reset();
+  showEmployeePassword(false);
   notice('employee-note', 'Đã thêm ' + result.record.fullName + ' vào employee.csv.', 'good');
 });
 

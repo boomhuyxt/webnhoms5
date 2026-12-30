@@ -114,7 +114,7 @@ public final class MainWebServer {
             case "/movie-tcp" -> send(e, 200, "text/plain; charset=UTF-8", "ACK|LOGIN_REQUIRED\n".getBytes(UTF_8));
             case "/resources/db" -> ok(e, Map.of("status", "connected", "database", database.checkConnection()));
             case "/resources/cipher/files" -> ok(e, Map.of("files", films.list()));
-            case "/resources/employees" -> ok(e, Map.of("employees", staff.list()));
+            case "/resources/employees" -> ok(e, Map.of("employees", staff.listMasked()));
             case "/resources/tcp-log/logs" -> ok(e, TcpKeyLogServer.readRecentLogsFromFile(
                     TcpKeyLogServer.resolveDefaultLogFile(), 100));
             case "/resources/multicast" -> ok(e, multicastStatus());

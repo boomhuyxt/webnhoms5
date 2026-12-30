@@ -75,12 +75,12 @@ public class FormatBenchmark {
         "Hoàng Minh Tú, Tổ 2"
     };
 
-    private static final String[] SAMPLE_SHIFTS = {
-        "Ca sáng",
-        "Ca chiều",
-        "Ca tối",
-        "Ca đêm, nhóm \"A\"",
-        "Ca trực <cuối tuần> & lễ"
+    private static final String[] SAMPLE_PASS_HASHES = {
+        "pbkdf2_sha256$600000$000102030405060708090a0b0c0d0e0f$1111111111111111111111111111111111111111111111111111111111111111",
+        "pbkdf2_sha256$600000$101112131415161718191a1b1c1d1e1f$2222222222222222222222222222222222222222222222222222222222222222",
+        "pbkdf2_sha256$600000$202122232425262728292a2b2c2d2e2f$3333333333333333333333333333333333333333333333333333333333333333",
+        "pbkdf2_sha256$600000$303132333435363738393a3b3c3d3e3f$4444444444444444444444444444444444444444444444444444444444444444",
+        "pbkdf2_sha256$600000$404142434445464748494a4b4c4d4e4f$5555555555555555555555555555555555555555555555555555555555555555"
     };
 
     private static final String[] ROLES = {
@@ -102,13 +102,13 @@ public class FormatBenchmark {
             String id = String.format(Locale.ROOT, "NV%05d", i + 1);
             String baseName = SAMPLE_NAMES[i % SAMPLE_NAMES.length];
             String fullName = (i < SAMPLE_NAMES.length) ? baseName : (baseName + " #" + (i + 1));
+            String passHash = SAMPLE_PASS_HASHES[i % SAMPLE_PASS_HASHES.length];
             String role = ROLES[i % ROLES.length];
-            String shift = SAMPLE_SHIFTS[i % SAMPLE_SHIFTS.length];
             list.add(new EmployeeRecord(
-                    EmployeeCsvService.validateRequiredText(id, "Mã NV"),
-                    EmployeeCsvService.validateRequiredText(fullName, "Họ tên"),
-                    EmployeeCsvService.validateRole(role),
-                    EmployeeCsvService.validateRequiredText(shift, "Ca trực")
+                    EmployeeCsvService.validateRequiredText(id, "Mã nhân viên"),
+                    EmployeeCsvService.validateRequiredText(fullName, "Họ và tên"),
+                    EmployeeCsvService.validatePasswordHash(passHash),
+                    EmployeeCsvService.validateRole(role)
             ));
         }
         return Collections.unmodifiableList(list);
@@ -200,8 +200,8 @@ public class FormatBenchmark {
             }
             List<EmployeeRecord> result = new ArrayList<>(dtos.size());
             for (EmployeeDto dto : dtos) {
-                if (dto == null || dto.maNv == null || dto.hoTen == null
-                        || dto.vaiTro == null || dto.caTruc == null) {
+                if (dto == null || dto.maNhanVien == null || dto.hoVaTen == null
+                        || dto.pass == null || dto.vaiTro == null) {
                     throw new IOException("Phần tử JSON thiếu trường nhân sự bắt buộc.");
                 }
                 result.add(dto.toRecord());
@@ -227,10 +227,10 @@ public class FormatBenchmark {
                 xml.writeCharacters("\n");
                 for (EmployeeRecord rec : records) {
                     xml.writeStartElement("employee");
-                    writeXmlElement(xml, "maNv", rec.getEmployeeId());
-                    writeXmlElement(xml, "hoTen", rec.getFullName());
+                    writeXmlElement(xml, "maNhanVien", rec.getEmployeeId());
+                    writeXmlElement(xml, "hoVaTen", rec.getFullName());
+                    writeXmlElement(xml, "pass", rec.getPass());
                     writeXmlElement(xml, "vaiTro", rec.getRole());
-                    writeXmlElement(xml, "caTruc", rec.getShift());
                     xml.writeEndElement();
                     xml.writeCharacters("\n");
                 }
@@ -261,10 +261,10 @@ public class FormatBenchmark {
             XMLStreamReader xml = factory.createXMLStreamReader(reader);
             try {
                 String currentTag = null;
-                String maNv = null;
-                String hoTen = null;
+                String maNhanVien = null;
+                String hoVaTen = null;
+                String pass = null;
                 String vaiTro = null;
-                String caTruc = null;
                 StringBuilder textBuf = new StringBuilder();
 
                 while (xml.hasNext()) {
@@ -273,13 +273,13 @@ public class FormatBenchmark {
                         case XMLStreamConstants.START_ELEMENT -> {
                             String name = xml.getLocalName();
                             if ("employee".equals(name)) {
-                                maNv = null;
-                                hoTen = null;
+                                maNhanVien = null;
+                                hoVaTen = null;
+                                pass = null;
                                 vaiTro = null;
-                                caTruc = null;
                                 currentTag = null;
-                            } else if ("maNv".equals(name) || "hoTen".equals(name)
-                                    || "vaiTro".equals(name) || "caTruc".equals(name)) {
+                            } else if ("maNhanVien".equals(name) || "hoVaTen".equals(name)
+                                    || "pass".equals(name) || "vaiTro".equals(name)) {
                                 currentTag = name;
                                 textBuf.setLength(0);
                             }
@@ -291,23 +291,23 @@ public class FormatBenchmark {
                         }
                         case XMLStreamConstants.END_ELEMENT -> {
                             String name = xml.getLocalName();
-                            if ("maNv".equals(name)) {
-                                maNv = textBuf.toString();
+                            if ("maNhanVien".equals(name)) {
+                                maNhanVien = textBuf.toString();
                                 currentTag = null;
-                            } else if ("hoTen".equals(name)) {
-                                hoTen = textBuf.toString();
+                            } else if ("hoVaTen".equals(name)) {
+                                hoVaTen = textBuf.toString();
+                                currentTag = null;
+                            } else if ("pass".equals(name)) {
+                                pass = textBuf.toString();
                                 currentTag = null;
                             } else if ("vaiTro".equals(name)) {
                                 vaiTro = textBuf.toString();
                                 currentTag = null;
-                            } else if ("caTruc".equals(name)) {
-                                caTruc = textBuf.toString();
-                                currentTag = null;
                             } else if ("employee".equals(name)) {
-                                if (maNv == null || hoTen == null || vaiTro == null || caTruc == null) {
+                                if (maNhanVien == null || hoVaTen == null || pass == null || vaiTro == null) {
                                     throw new IOException("Phần tử <employee> thiếu trường bắt buộc trong XML.");
                                 }
-                                result.add(new EmployeeRecord(maNv, hoTen, vaiTro, caTruc));
+                                result.add(new EmployeeRecord(maNhanVien, hoVaTen, pass, vaiTro));
                             }
                         }
                         default -> {
@@ -667,22 +667,22 @@ public class FormatBenchmark {
     }
 
     private static final class EmployeeDto {
-        String maNv;
-        String hoTen;
+        String maNhanVien;
+        String hoVaTen;
+        String pass;
         String vaiTro;
-        String caTruc;
 
         static EmployeeDto fromRecord(EmployeeRecord r) {
             EmployeeDto dto = new EmployeeDto();
-            dto.maNv = r.getEmployeeId();
-            dto.hoTen = r.getFullName();
+            dto.maNhanVien = r.getEmployeeId();
+            dto.hoVaTen = r.getFullName();
+            dto.pass = r.getPass();
             dto.vaiTro = r.getRole();
-            dto.caTruc = r.getShift();
             return dto;
         }
 
         EmployeeRecord toRecord() {
-            return new EmployeeRecord(maNv, hoTen, vaiTro, caTruc);
+            return new EmployeeRecord(maNhanVien, hoVaTen, pass, vaiTro);
         }
     }
 

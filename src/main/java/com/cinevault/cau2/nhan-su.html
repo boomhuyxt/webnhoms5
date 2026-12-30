@@ -28,11 +28,13 @@
     </form>
     <form class="card" id="employee" autocomplete="off">
       <h2 data-icon="users">Thêm nhân viên</h2>
-      <p class="help">Lưu thông tin ca trực vào <code>employee.csv</code>. Danh sách này tách riêng với tài khoản đăng nhập app.</p>
+      <p class="help">Lưu thông tin nhân viên vào <code>employee.csv</code>; cột <code>pass</code> được băm PBKDF2 trước khi ghi. Danh sách này tách riêng với tài khoản đăng nhập app.</p>
       <label>Mã nhân viên<input name="employeeId" required maxlength="40" placeholder="NV001"></label>
       <label>Họ và tên<input name="fullName" required maxlength="150" placeholder="Nguyễn Minh Anh"></label>
+      <label for="employee-pass">pass</label>
+      <div class="secret"><input type="password" id="employee-pass" name="pass" autocomplete="new-password" minlength="6" maxlength="128" placeholder="Nhập mật khẩu (6–128 ký tự)" required>
+        <button type="button" class="icon-button toggle-secret" id="toggle-employee-pass" aria-label="Hiện mật khẩu" aria-pressed="false" data-icon="eye"></button></div>
       <label>Vai trò<select name="role"><option>Biên tập</option><option>Kỹ thuật</option><option>Kiểm duyệt</option></select></label>
-      <label>Ca trực<input name="shift" required maxlength="150" placeholder="Ca sáng, 08h"></label>
       <button type="submit" class="wide" data-icon="plus">Thêm vào danh sách</button>
       <div class="notice" id="employee-note" role="status" hidden></div>
     </form>
@@ -47,7 +49,7 @@
       </div>
     </div>
     <div class="table-wrap">
-      <table><thead><tr><th>Mã NV</th><th>Họ tên</th><th>Vai trò</th><th>Ca trực</th></tr></thead><tbody id="staff"></tbody></table>
+      <table><thead><tr><th>Mã nhân viên</th><th>Họ và tên</th><th>pass</th><th>Vai trò</th></tr></thead><tbody id="staff"></tbody></table>
     </div>
     <p class="mini">Bản tải chính dùng dấu chấm phẩy cho Excel Việt Nam. Cả hai bản CSV đều có BOM UTF-8.</p>
   </article>

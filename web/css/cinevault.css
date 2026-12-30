@@ -234,9 +234,9 @@ input[type=checkbox] {accent-color:var(--amber);width:16px;height:16px;margin:0;
 .pair>label, .input-grid>label {min-width:0}
 .input-grid {grid-template-columns:repeat(4,minmax(0,1fr))}
 .secret {position:relative}
-#admin-pass {padding-right:52px}
-#toggle-secret {position:absolute;right:8px;top:4px;width:36px;height:35px;font-size:17px}
-#toggle-secret[aria-pressed=true] {color:var(--amber)}
+.secret input {padding-right:52px}
+#toggle-secret, .toggle-secret {position:absolute;right:8px;top:4px;width:36px;height:35px;font-size:17px}
+#toggle-secret[aria-pressed=true], .toggle-secret[aria-pressed=true] {color:var(--amber)}
 .upload, .screen {position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;min-height:151px;margin-top:19px;border-radius:10px;overflow:hidden}
 .upload {border:1.5px dashed var(--upload-border);background:var(--upload-bg);color:var(--upload-text);cursor:pointer;padding:18px 12px;font-size:14.5px;gap:5px}
 .upload input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
