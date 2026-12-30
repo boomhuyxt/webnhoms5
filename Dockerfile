@@ -1,31 +1,14 @@
-# Stage 1: Build WAR artifact & compiled classes with Maven
 FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /app
+COPY pom.xml taikhoan.sql ./
+COPY src/main ./src/main
+COPY web ./web
+RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -Daether.connector.requestTimeout=30000 -Dmaven.test.skip=true package
 
-COPY pom.xml .
-COPY src ./src
-RUN --mount=type=cache,target=/root/.m2 mvn clean package -DskipTests -B
-
-# Stage 2: Standalone Java RMI Server runtime (Module 6)
-FROM eclipse-temurin:17-jre AS rmi
+FROM eclipse-temurin:17-jre
 WORKDIR /app
-
-COPY --from=build /app/target/classes ./classes
-RUN mkdir -p /app/shared_data
-
-ENV RMI_PORT=1099
-ENV RMI_NODE_NAME=RMI-Master-Node
-EXPOSE 1099
-ENTRYPOINT ["java", "-cp", "/app/classes", "com.cinevault.net.RmiCopyrightServer"]
-
-# Stage 3 (default): Web Dashboard + TCP Key Log + TCP Control + Multicast runtime (Payara Micro)
-FROM payara/micro:7.2026.12 AS web
-
-USER root
-RUN mkdir -p /app/shared_data && chown -R payara:payara /app/shared_data
-USER payara
-
-COPY --from=build --chown=payara:payara /app/target/*.war /opt/payara/deployments/app.war
-
-EXPOSE 3060 9999 9095 4446/udp
-CMD ["--port", "3060", "--deploy", "/opt/payara/deployments/app.war", "--contextroot", "/"]
+COPY --from=build /app/target/lib ./lib
+COPY --from=build /app/target/cinevault-transfer-1.0.jar ./cinevault.jar
+ENV TZ=Asia/Ho_Chi_Minh
+ENTRYPOINT ["java", "-Dfile.encoding=UTF-8", "-Djava.awt.headless=true", "-cp", "cinevault.jar:lib/*"]
+CMD ["com.cinevault.web.MainWebServer"]

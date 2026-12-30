@@ -1,0 +1,54 @@
+<section id="cau2" data-lesson="Scanner và PrintWriter" hidden>
+  <h1>Nhân sự và tài khoản</h1>
+  <p class="subtitle">Cấp tài khoản cho ứng dụng xem phim và quản lý nhân sự của kho.</p>
+  <div class="columns">
+    <form class="card" id="accounts" autocomplete="off">
+      <h2 data-icon="sheet">Tạo tài khoản Client</h2>
+      <p class="help">Điền hai cột <code>username</code> và <code>password</code> từ dòng 2 trong file mẫu. Mỗi dòng tạo một tài khoản đăng nhập app.</p>
+      <label class="upload excel" id="excel-drop">
+        <input type="file" id="excel" name="excel" accept=".xlsx,.xls" required aria-label="Chọn file Excel chứa tài khoản">
+        <span data-icon="sheet" class="drop-icon"></span>
+        <strong id="excel-label">Chọn file Excel hoặc kéo thả vào đây</strong>
+        <small id="excel-size">.xlsx hoặc .xls · tối đa 2 MB và 100 tài khoản</small>
+      </label>
+      <div class="file-actions">
+        <a href="mau-tai-khoan.xlsx" class="text-link" download data-icon="download">Tải file Excel mẫu</a>
+        <button type="button" id="remove-excel" class="link" hidden>Bỏ chọn tệp</button>
+      </div>
+      <label for="admin-pass">Mật khẩu quản trị CineVault <code>root</code></label>
+      <div class="secret"><input type="password" id="admin-pass" autocomplete="off" placeholder="Nhập mật khẩu để xác nhận" required maxlength="128">
+        <button type="button" class="icon-button" id="toggle-secret" aria-label="Hiện mật khẩu" aria-pressed="false" data-icon="eye"></button></div>
+      <button class="primary wide" data-icon="userPlus" type="submit" id="create">Tạo tài khoản từ Excel</button>
+      <div class="notice" id="account-note" role="status" hidden></div>
+      <details><summary>Quy tắc nhập tài khoản</summary>
+        <ul><li>Tên đăng nhập tối đa 64 ký tự, không chứa khoảng trắng. Dành riêng tên root cho quản trị viên.</li>
+          <li>Mật khẩu dài 6–128 ký tự. Để ô dạng văn bản nếu bắt đầu bằng số 0.</li>
+          <li>Dùng một trang tính. Không dùng công thức. Nếu trùng tài khoản hoặc sai dữ liệu, sửa tệp rồi nhập lại cả danh sách.</li></ul>
+      </details>
+    </form>
+    <form class="card" id="employee" autocomplete="off">
+      <h2 data-icon="users">Thêm nhân viên</h2>
+      <p class="help">Lưu thông tin ca trực vào <code>employee.csv</code>. Danh sách này tách riêng với tài khoản đăng nhập app.</p>
+      <label>Mã nhân viên<input name="employeeId" required maxlength="40" placeholder="NV001"></label>
+      <label>Họ và tên<input name="fullName" required maxlength="150" placeholder="Nguyễn Minh Anh"></label>
+      <label>Vai trò<select name="role"><option>Biên tập</option><option>Kỹ thuật</option><option>Kiểm duyệt</option></select></label>
+      <label>Ca trực<input name="shift" required maxlength="150" placeholder="Ca sáng, 08h"></label>
+      <button type="submit" class="wide" data-icon="plus">Thêm vào danh sách</button>
+      <div class="notice" id="employee-note" role="status" hidden></div>
+    </form>
+  </div>
+  <article class="card">
+    <div class="card-bar"><h2 data-icon="list">Danh sách nhân viên <span id="staff-count" class="count">0</span></h2>
+      <div class="actions" id="exports">
+        <a class="button small" data-icon="download" href="resources/employees/export/excel-vn" download="employee.csv">Tải employee.csv</a>
+        <a class="button small" href="resources/employees/export/csv" download="employee-comma.csv">CSV dấu phẩy</a>
+        <a class="button small" href="resources/employees/export/json" download>JSON</a>
+        <a class="button small" href="resources/employees/export/xml" download>XML</a>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table><thead><tr><th>Mã NV</th><th>Họ tên</th><th>Vai trò</th><th>Ca trực</th></tr></thead><tbody id="staff"></tbody></table>
+    </div>
+    <p class="mini">Bản tải chính dùng dấu chấm phẩy cho Excel Việt Nam. Cả hai bản CSV đều có BOM UTF-8.</p>
+  </article>
+</section>

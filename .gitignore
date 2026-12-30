@@ -1,13 +1,15 @@
-# Maven build output
 target/
-
-# IDE & OS temporary files
-.vscode/
-.idea/
-*.iml
-.DS_Store
-Thumbs.db
-
-# Runtime temporary directories & logs
-shared_data/tmp/
+.env
 *.log
+.idea/
+.vscode/
+*.iml
+Thumbs.db
+.DS_Store
+output/
+shared_data/*
+!shared_data/sample_cinevault.mp4
+!shared_data/sample_cinevault.vault
+!shared_data/employee.csv
+!shared_data/server_log.txt
+!shared_data/sample_poster.png

@@ -1,0 +1,29 @@
+<section id="cau4" data-lesson="Socket TCP" hidden>
+  <h1>Nhật ký TCP</h1>
+  <p class="subtitle">Gửi thông tin gói phim đến ServerSocket trên cổng 9999. Máy chủ ghi nhật ký rồi trả ACK hoặc NACK.</p>
+  <form class="card" id="tcp">
+    <h2 data-icon="terminal">Gửi khóa giải mã</h2>
+    <div class="pair">
+      <label>Gói phim<select name="fileName" id="tcp-vault" required></select></label>
+      <label>Khóa đóng gói<input name="secretKey" value="SECRET_KEY" maxlength="128" required autocomplete="off"></label>
+    </div>
+    <label class="check"><input type="checkbox" name="simulateCorruption" value="true">Thử gửi sai checksum để kiểm tra NACK</label>
+    <button class="primary" data-icon="send" type="submit">Gửi qua TCP</button>
+    <div class="notice" id="tcp-note" role="status" hidden></div>
+  </form>
+  <details class="card">
+    <summary>Thử gửi một dòng văn bản từ bàn phím</summary>
+    <form id="tcp-text">
+      <label>Nội dung ghi vào server_log.txt<input name="message" required maxlength="500" placeholder="Phim đã sẵn sàng cho ca tối"></label>
+      <button type="submit" data-icon="send">Gửi văn bản</button>
+      <div class="notice" id="tcp-text-note" role="status" hidden></div>
+    </form>
+  </details>
+  <article class="card">
+    <div class="card-bar"><h2 data-icon="list">server_log.txt <span id="line-count" class="count">0</span></h2>
+      <div class="actions"><label class="check inline"><input type="checkbox" id="auto-log" checked>Tự cập nhật</label><button class="small" data-icon="refresh" id="logs-refresh">Tải lại</button></div>
+    </div>
+    <pre class="log" id="tcp-lines"></pre>
+    <p class="mini">Hiển thị tối đa 100 dòng mới nhất. Mã khóa XOR trong nhật ký chỉ dùng cho bài tập truyền phim.</p>
+  </article>
+</section>

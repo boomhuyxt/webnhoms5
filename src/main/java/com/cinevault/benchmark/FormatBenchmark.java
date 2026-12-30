@@ -1,7 +1,7 @@
 package com.cinevault.benchmark;
 
-import com.cinevault.core.EmployeeCsvService;
-import com.cinevault.core.EmployeeCsvService.EmployeeRecord;
+import com.cinevault.cau2.EmployeeCsvService.EmployeeRecord;
+import com.cinevault.cau2.EmployeeCsvService;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.reflect.TypeToken;
@@ -335,6 +335,17 @@ public class FormatBenchmark {
             Path workRootDir,
             boolean keepGeneratedFiles
     ) throws IOException {
+        return runBenchmark(recordCount, warmupRuns, measuredRuns, workRootDir, keepGeneratedFiles, null);
+    }
+
+    /** Ngoài dữ liệu sinh tự động, có thể đo đúng danh sách đã nhập ở câu 2. */
+    public BenchmarkReport measureEmployees(List<EmployeeRecord> records, int warmupRuns,
+            int measuredRuns, Path workRootDir) throws IOException {
+        return runBenchmark(records.size(), warmupRuns, measuredRuns, workRootDir, false, List.copyOf(records));
+    }
+
+    private BenchmarkReport runBenchmark(int recordCount, int warmupRuns, int measuredRuns,
+            Path workRootDir, boolean keepGeneratedFiles, List<EmployeeRecord> input) throws IOException {
         if (recordCount < 1) {
             throw new IllegalArgumentException("recordCount phải >= 1");
         }
@@ -353,7 +364,7 @@ public class FormatBenchmark {
         try {
             // Phase 1: Dataset generation (strictly outside parse timing)
             long genStart = System.nanoTime();
-            List<EmployeeRecord> expected = generateEmployeeDataset(recordCount);
+            List<EmployeeRecord> expected = input != null ? input : generateEmployeeDataset(recordCount);
             double datasetGenerationMs = nanosToMillis(System.nanoTime() - genStart);
 
             // Phase 2: Export exact same list to CSV, JSON, XML (outside parse timing)

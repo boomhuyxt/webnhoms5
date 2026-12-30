@@ -1,6 +1,8 @@
-target/
-.git/
-.gitignore
-*.log
-Dockerfile
-.dockerignore
+*
+!pom.xml
+!taikhoan.sql
+!src/
+!src/main/
+!src/main/**
+!web/
+!web/**

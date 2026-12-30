@@ -1,0 +1,15 @@
+<section id="cau5" data-lesson="UDP và MulticastSocket" hidden>
+  <h1>Thông báo Multicast</h1>
+  <p class="subtitle">Phát một DatagramPacket tới nhóm 230.0.0.1 trên cổng 4446 cho ba máy nhận giả lập.</p>
+  <form class="card" id="multicast">
+    <div class="card-bar"><h2 data-icon="radio">Phát thông báo</h2><button class="small" type="button" id="listen">Bật nhận tin</button></div>
+    <label>Nội dung<input name="message" value="PHIM MỚI · sample_cinevault.vault đã sẵn sàng giải mã!" maxlength="500" required></label>
+    <button type="submit" class="primary" data-icon="send">Phát một lần</button>
+    <div class="notice" id="multicast-note" role="status" hidden></div>
+  </form>
+  <div class="nodes" id="nodes"></div>
+  <article class="card">
+    <div class="card-bar"><h2 data-icon="list">Lịch sử nhận tin</h2><button class="small" id="mc-refresh" data-icon="refresh">Tải lại</button></div>
+    <div class="table-wrap short"><table><thead><tr><th>Thời điểm</th><th>Máy nhận</th><th>Nội dung</th><th>Byte</th></tr></thead><tbody id="messages"></tbody></table></div>
+  </article>
+</section>

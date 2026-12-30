@@ -1,0 +1,46 @@
+<section id="cau1" data-lesson="Luồng nhập xuất">
+  <h1>Đóng gói và giải mã phim</h1>
+  <p class="subtitle">Xử lý từng mảnh 100 byte, gửi khóa qua TCP và xác thực bằng RMI trước khi phát.</p>
+  <div class="columns">
+    <form class="card" id="pack">
+      <h2 data-icon="box">Đóng gói</h2>
+      <label class="upload" id="video-drop">
+        <input type="file" id="media" accept=".mp4,.mkv,.vault,.png,.jpg,.jpeg,.pdf,.txt" aria-label="Chọn video hoặc tệp nhị phân">
+        <span data-icon="upload" class="drop-icon"></span>
+        <strong id="video-label">Chọn tệp hoặc kéo thả vào đây</strong>
+        <small id="video-size">MP4, MKV, VAULT, PNG, JPG, PDF, TXT · tối đa 512 MiB</small>
+      </label>
+      <label>Tệp nguồn trong kho<select id="source" name="fileName" required></select></label>
+      <label>Khóa đóng gói<input id="pack-key" name="secretKey" value="SECRET_KEY" maxlength="128" required autocomplete="off"></label>
+      <label class="check"><input type="checkbox" id="binary">Chỉ chia và ghép tệp, bỏ qua XOR</label>
+      <button class="primary wide" type="submit" data-icon="box" id="pack-button">Đóng gói phim</button>
+      <div class="notice" id="pack-note" role="status" hidden></div>
+    </form>
+    <form class="card" id="decode">
+      <h2 data-icon="play">Giải mã và xem phim</h2>
+      <div class="screen">
+        <div id="standby"><span data-icon="film"></span>Video sẽ xuất hiện sau khi giải mã</div>
+        <video id="player" controls playsinline preload="metadata" hidden></video>
+      </div>
+      <label>Gói phim<select id="vault" name="fileName" required></select></label>
+      <label>Khóa giải mã<input name="secretKey" id="decode-key" value="SECRET_KEY" maxlength="128" required autocomplete="off"></label>
+      <p class="mini" data-icon="shield">Gọi sayHello() trước khi ghép phim</p>
+      <button type="submit" class="wide" data-icon="unlock">Xác thực và giải mã</button>
+      <div class="notice" id="decode-note" role="status" hidden></div>
+    </form>
+  </div>
+  <article class="card" id="result" hidden>
+    <div class="card-bar"><h2 data-icon="check" id="result-title">Kết quả</h2><a class="button small" id="result-file" data-icon="download" download>Tải kết quả</a></div>
+    <div class="metrics" id="result-data"></div>
+    <p id="result-log" class="mono"></p>
+  </article>
+  <article class="card">
+    <div class="card-bar"><h2 data-icon="folder">Kho tệp <span class="count" id="file-count">0</span></h2>
+      <button class="small" id="refresh" data-icon="refresh">Tải lại</button>
+    </div>
+    <div class="table-wrap">
+      <table><thead><tr><th>Tên tệp</th><th>Định dạng</th><th>Dung lượng</th><th class="end">Thao tác</th></tr></thead><tbody id="files"></tbody></table>
+    </div>
+    <p class="mini">XOR dùng để minh họa thao tác trên byte. Chỉ dùng phim và khóa thực hành.</p>
+  </article>
+</section>

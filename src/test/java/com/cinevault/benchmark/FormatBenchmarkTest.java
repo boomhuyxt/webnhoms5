@@ -2,7 +2,7 @@ package com.cinevault.benchmark;
 
 import com.cinevault.benchmark.FormatBenchmark.BenchmarkReport;
 import com.cinevault.benchmark.FormatBenchmark.FormatMetrics;
-import com.cinevault.core.EmployeeCsvService.EmployeeRecord;
+import com.cinevault.cau2.EmployeeCsvService.EmployeeRecord;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;

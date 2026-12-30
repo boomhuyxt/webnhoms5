@@ -1,0 +1,26 @@
+<section id="cau3" data-lesson="Đa tuyến và đồng bộ hóa" hidden>
+  <h1>Suất tải phim</h1>
+  <p class="subtitle">Cho nhiều người nhận cùng tranh một số suất tải giới hạn. Mỗi lượt chạy dùng bộ đếm mới.</p>
+  <form class="card" id="slots">
+    <h2 data-icon="slots">Thiết lập mô phỏng</h2>
+    <div class="input-grid">
+      <label>Suất tải<input name="initialSlots" type="number" value="10" min="1" max="100" required></label>
+      <label>Người nhận<input name="requesterCount" type="number" value="50" min="1" max="200" required></label>
+      <label>Độ trễ (ms)<input name="delayMillis" type="number" value="5" min="0" max="50" required></label>
+      <label>Luồng trong nhóm<input name="poolSize" type="number" value="16" min="1" max="64" required></label>
+    </div>
+    <button type="submit" class="primary" data-icon="play">Chạy so sánh</button>
+    <div class="notice" id="slots-note" role="status" hidden></div>
+  </form>
+  <div class="columns" id="slot-results" hidden></div>
+  <article class="card" id="slot-table" hidden>
+    <h2 data-icon="chart">Thread và CompletableFuture</h2>
+    <div class="table-wrap"><table><thead><tr>
+      <th>Mô hình</th><th>Đồng bộ</th><th>Số luồng</th><th>Đã cấp</th><th>Từ chối</th><th>Còn lại</th><th>Thời gian</th>
+    </tr></thead><tbody id="comparisons"></tbody></table></div>
+    <p class="mini">Kết quả khi tắt synchronized phụ thuộc thời điểm các luồng chạy. Số lượt cấp vượt hạn mức có thể khác độ âm của bộ đếm.</p>
+    <details><summary>Chi tiết lượt cấp của Thread</summary><div class="table-wrap short">
+      <table><thead><tr><th>Luồng</th><th>Khóa</th><th>Trước</th><th>Sau</th><th>Kết quả</th></tr></thead><tbody id="slot-events"></tbody></table>
+    </div></details>
+  </article>
+</section>

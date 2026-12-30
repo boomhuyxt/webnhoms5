@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c111b">
+  <title>CineVault Transfer</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="css/cinevault.css">
+  <script type="module" src="js/cinevault.js"></script>
+</head>
+<body>
+  <a href="#main" class="skip">Đến nội dung</a>
+  <aside id="sidebar" aria-label="Điều hướng">
+    <a class="brand" href="#cau1"><img src="logo.svg" width="39" height="39" alt=""><span>CineVault<small>TRANSFER</small></span></a>
+    <nav aria-label="Bài thực hành">
+      <p class="nav-label">Đề chẵn</p>
+      <a href="#cau1" data-icon="film">Đóng gói phim</a>
+      <a href="#cau2" data-icon="users">Nhân sự &amp; tài khoản</a>
+      <a href="#cau3" data-icon="slots">Suất tải phim</a>
+      <a href="#cau4" data-icon="terminal">Nhật ký TCP</a>
+      <a href="#cau5" data-icon="radio">Multicast</a>
+      <a href="#cau6" data-icon="shield">Bản quyền RMI</a>
+      <p class="nav-label">Chủ đề 5</p>
+      <a href="#do-dac" data-icon="chart">Đo hiệu năng</a>
+    </nav>
+    <div class="sidebar-bottom">
+      <div class="db-line"><i class="dot" id="db-dot"></i><span id="db-label">Kết nối MySQL…</span></div>
+      <div class="group"><span>05</span><div><b>Nhóm 5</b><small>Lập trình mạng</small></div></div>
+    </div>
+  </aside>
+  <button id="shade" aria-label="Đóng trình đơn" hidden></button>
+  <main id="main" tabindex="-1">
+    <header>
+      <button id="menu" class="icon-button" data-icon="menu" aria-label="Mở trình đơn" aria-controls="sidebar" aria-expanded="false"></button>
+      <span id="where">Câu 1</span>
+      <i class="sep"></i>
+      <span id="lesson">Luồng nhập xuất</span>
+      <a class="button subtle shortcut" data-icon="sheet" href="#tai-khoan" id="shortcut">Nhập Excel</a>
+      <a class="button subtle shortcut" data-icon="download" href="mau-tai-khoan.xlsx" id="template-top" download hidden>Tải file mẫu</a>
+    </header>
+
+    <!-- cau1/phim.html -->
+
+    <!-- cau2/nhan-su.html -->
+
+    <!-- cau3/suat-tai.html -->
+
+    <!-- cau4/tcp.html -->
+
+    <!-- cau5/multicast.html -->
+
+    <!-- cau6/rmi.html -->
+
+    <section id="do-dac" data-lesson="Thực nghiệm" hidden>
+      <h1>Đo hiệu năng</h1>
+      <p class="subtitle">Bỏ lượt khởi động, đối chiếu dữ liệu sau mỗi lần chạy và lấy trung vị của các lần đo.</p>
+      <form class="card" id="formats">
+        <h2 data-icon="sheet">CSV, JSON và XML</h2>
+        <div class="pair"><label>Nguồn dữ liệu<select name="recordCount">
+          <option value="0">Nhân sự đã nhập ở câu 2</option><option value="1000" selected>1.000 nhân viên mẫu</option><option value="10000">10.000 nhân viên mẫu</option>
+        </select></label><label>Số lần đo<input type="number" name="measuredRuns" min="1" max="20" value="5" required></label></div>
+        <button class="primary" type="submit" data-icon="play">Đo thời gian đọc</button>
+        <div class="notice" id="formats-note" role="status" hidden></div>
+        <div class="table-wrap" id="formats-table" hidden><table><thead><tr><th>Định dạng</th><th>Dung lượng</th><th>Nhỏ nhất</th><th>Trung vị</th><th>Lớn nhất</th><th>Dữ liệu</th></tr></thead><tbody id="format-rows"></tbody></table></div>
+      </form>
+      <form class="card" id="gzip">
+        <h2 data-icon="box">GZIP và bộ đệm ghi</h2>
+        <div class="pair"><label>Gói phim<select id="gzip-vault" name="fileName" required></select></label><label>Số lần đo<input type="number" name="measuredRuns" min="1" max="10" value="5" required></label></div>
+        <button type="submit" data-icon="play">Đo nén và ghi tệp</button>
+        <div class="notice" id="gzip-note" role="status" hidden></div>
+        <div class="table-wrap" id="gzip-table" hidden><table><thead><tr><th>Thao tác</th><th>Dung lượng</th><th>Nhỏ nhất</th><th>Trung vị</th><th>Lớn nhất</th></tr></thead><tbody id="gzip-rows"></tbody></table></div>
+      </form>
+      <article class="card">
+        <h2 data-icon="radio">Lượng dữ liệu phía gửi</h2>
+        <div class="pair"><label>Kích thước thông điệp (byte)<input type="number" id="payload" value="1000" min="1" max="65000"></label>
+          <label>Số người nhận<input type="number" id="receivers" value="3" min="1" max="10000"></label></div>
+        <div id="bandwidth" class="metrics"></div>
+        <p class="mini">Đây là phép tính theo nội dung của một lần gửi. Chưa tính tiêu đề gói, ACK, gói gửi lại hoặc dữ liệu do router nhân bản.</p>
+      </article>
+    </section>
+    <div id="global-error" class="notice bad" role="alert" hidden></div>
+  </main>
+</body>
+</html>

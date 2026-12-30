@@ -1,0 +1,27 @@
+<section id="cau6" data-lesson="Java RMI" hidden>
+  <h1>Xác thực bản quyền RMI</h1>
+  <p class="subtitle">Tra cứu CopyrightService tại registry trên cổng 1099 và gọi phương thức từ xa.</p>
+  <div class="columns">
+    <article class="card">
+      <h2 data-icon="shield">Kiểm tra máy chủ</h2>
+      <p class="help">Cùng lời gọi <code>sayHello()</code> được thực hiện tự động trước khi giải mã phim ở câu 1 và trên app.</p>
+      <button class="primary" id="hello" data-icon="radio">Gọi sayHello()</button>
+      <div class="notice" id="hello-note" role="status" hidden></div>
+    </article>
+    <form id="verify" class="card">
+      <h2 data-icon="layers">Kiểm tra song song</h2>
+      <label>Gói phim<select name="fileName" id="rmi-vault" required></select></label>
+      <label>Cỡ khối (byte)<input name="chunkSize" type="number" required value="65536" min="1024" max="1048576"></label>
+      <button type="submit" data-icon="check">Gọi verifyVideoHash()</button>
+      <div class="notice" id="verify-note" role="status" hidden></div>
+    </form>
+  </div>
+  <article class="card" id="hash-card" hidden>
+    <h2 data-icon="list">Đối chiếu SHA-256</h2>
+    <div class="table-wrap short"><table><thead><tr><th>Khối</th><th>Worker</th><th>Byte</th><th>SHA-256</th><th>Đối chiếu</th></tr></thead><tbody id="parts"></tbody></table></div>
+  </article>
+  <article class="card">
+    <div class="card-bar"><h2 data-icon="terminal">Nhật ký RMI</h2><button class="small" id="rmi-refresh" data-icon="refresh">Tải lại</button></div>
+    <pre id="rmi-lines" class="log"></pre>
+  </article>
+</section>

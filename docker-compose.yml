@@ -1,0 +1,122 @@
+# PDF mục 4. Web dùng cổng 8080 trong Docker, 3060 trên máy đang học.
+x-java: &java
+  image: ${CINEVAULT_IMAGE:-webnhoms5-cinevault:local}
+  restart: unless-stopped
+  networks: [cinevault-net]
+
+x-database: &database
+  DB_HOST: db
+  DB_PORT: 3306
+  DB_NAME: ${DB_NAME:-nhom5}
+  DB_USER: ${DB_USER:-nhom5user}
+  DB_PASSWORD: ${DB_PASSWORD:?Hay cau hinh DB_PASSWORD trong .env}
+  SHARED_DATA_DIR: /app/shared_data
+  RMI_HOST: rmi-server
+  RMI_PORT: 1099
+  RMI_AUTO_START: "false"
+
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    networks: [cinevault-net]
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-nhom5}
+      MYSQL_USER: ${DB_USER:-nhom5user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Hay cau hinh DB_PASSWORD trong .env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Hay cau hinh DB_ROOT_PASSWORD trong .env}
+    ports:
+      - "127.0.0.1:${MYSQL_PORT:-3308}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - type: bind
+        source: ./taikhoan.sql
+        target: /docker-entrypoint-initdb.d/taikhoan.sql
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h 127.0.0.1 -u $$MYSQL_USER -D $$MYSQL_DATABASE -e 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin:latest
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+    networks: [cinevault-net]
+    ports: ["127.0.0.1:${PMA_PORT:-8082}:80"]
+    environment:
+      PMA_HOST: db
+      PMA_PORT: 3306
+
+  rmi-server:
+    <<: *java
+    command: ["com.cinevault.cau6.RmiCopyrightServer"]
+    environment:
+      RMI_HOST: rmi-server
+      RMI_NODE_NAME: RMI-Master
+    ports: ["127.0.0.1:${REGISTRY_PORT:-1099}:1099"]
+
+  worker-1:
+    <<: *java
+    command: ["com.cinevault.cau6.RmiWorker"]
+    environment:
+      RMI_HOST: worker-1
+      RMI_NODE_NAME: Worker-01
+
+  worker-2:
+    <<: *java
+    command: ["com.cinevault.cau6.RmiWorker"]
+    environment:
+      RMI_HOST: worker-2
+      RMI_NODE_NAME: Worker-02
+
+  tcp-server:
+    <<: *java
+    depends_on:
+      db: {condition: service_healthy}
+      rmi-server: {condition: service_started}
+    command: ["com.cinevault.cau4.TcpKeyLogServer"]
+    ports: ["127.0.0.1:${TCP_PORT:-9999}:9999"]
+    volumes: ["${DATA_DIR:-./shared_data}:/app/shared_data"]
+    environment:
+      <<: *database
+      TCP_LOG_BIND_HOST: 0.0.0.0
+      TCP_LOG_PORT: 9999
+
+  web:
+    <<: *java
+    build: .
+    depends_on:
+      db: {condition: service_healthy}
+      tcp-server: {condition: service_started}
+      rmi-server: {condition: service_started}
+      worker-1: {condition: service_started}
+      worker-2: {condition: service_started}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3060}:8080"
+      - "127.0.0.1:${UDP_PORT:-4446}:4446/udp"
+    volumes: ["${DATA_DIR:-./shared_data}:/app/shared_data"]
+    tmpfs:
+      - /app/shared_data/tmp:size=320m,mode=1777
+    environment:
+      <<: *database
+      WEB_BIND: 0.0.0.0
+      WEB_PORT: 8080
+      TCP_LOG_HOST: tcp-server
+      TCP_LOG_PORT: 9999
+      MULTICAST_GROUP: 230.0.0.1
+      MULTICAST_PORT: 4446
+      RMI_WORKERS: worker-1,worker-2
+      APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:?Hay cau hinh APP_ADMIN_PASSWORD trong .env}
+
+volumes:
+  mysql_data:
+
+networks:
+  cinevault-net:
+    driver: bridge
