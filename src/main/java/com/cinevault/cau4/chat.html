@@ -1,0 +1,44 @@
+<section id="chat" data-lesson="Socket TCP" hidden>
+  <div class="card-bar chat-title">
+    <h1>Chat với Client</h1>
+    <button type="button" class="small" id="chat-lock" hidden>Đăng xuất chat</button>
+  </div>
+  <p class="subtitle">Nhắn tin riêng với từng Client đang dùng ứng dụng CineVault.</p>
+  <form class="card" id="chat-login">
+    <h2 data-icon="unlock">Đăng nhập phía Server</h2>
+    <p class="help">Dùng tài khoản <strong>root</strong> của CineVault để mở hộp thoại và trả lời Client.</p>
+    <input type="hidden" autocomplete="username" value="root">
+    <label>Mật khẩu của root
+      <input id="chat-password" type="password" placeholder="Nhập mật khẩu CineVault" maxlength="128" autocomplete="current-password" required>
+    </label>
+    <button type="submit" class="primary wide" data-icon="chat">Mở phòng chat</button>
+    <div id="chat-login-note" class="notice" role="alert" hidden></div>
+  </form>
+
+  <div class="card" id="chat-room" hidden>
+    <div class="chat-sidebar">
+      <div class="chat-bar"><h2>Client</h2><span class="count" id="chat-count">0</span></div>
+      <div id="chat-peers" role="group" aria-label="Chọn Client"></div>
+      <p id="chat-no-peers" class="help">Chưa có Client kết nối.</p>
+    </div>
+    <div class="chat-thread">
+      <div class="chat-bar">
+        <i class="dot" id="chat-dot" hidden></i>
+        <h2 id="chat-name">Cuộc trò chuyện</h2>
+        <span id="chat-state"></span>
+      </div>
+      <div id="chat-history" role="log" aria-label="Tin nhắn" aria-live="polite" tabindex="0">
+        <div id="chat-empty">
+          <span data-icon="chat"></span>
+          <strong>Đang chờ Client</strong>
+          <p>Đăng nhập vào app Client cùng máy chủ. Tên tài khoản sẽ xuất hiện trong danh sách.</p>
+        </div>
+      </div>
+      <div id="chat-note" class="notice" role="status" hidden></div>
+      <form id="chat-compose">
+        <input id="chat-text" aria-label="Tin nhắn cho Client" maxlength="500" autocomplete="off" placeholder="Nhập tin nhắn…" required disabled>
+        <button type="submit" class="primary" data-icon="send" disabled>Gửi</button>
+      </form>
+    </div>
+  </div>
+</section>

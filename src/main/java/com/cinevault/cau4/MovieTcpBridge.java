@@ -63,7 +63,9 @@ public final class MovieTcpBridge {
         String[] fields = command.split("\\|", -1);
         if (fields.length < 2 || !"MOVIE".equals(fields[0])) return false;
         return switch (fields[1]) {
-            case "LOGIN" -> fields.length == 4;
+            case "LOGIN", "CHAT", "SEND" -> fields.length == 4;
+            case "PEERS" -> fields.length == 3;
+            case "THREAD", "REPLY" -> fields.length == 5;
             case "LIST", "LOGOUT" -> fields.length == 2 || fields.length == 3;
             case "REQUEST" -> fields.length == 3 || fields.length == 4;
             case "WATCH" -> fields.length == 5 || fields.length == 6;

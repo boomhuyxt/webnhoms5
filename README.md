@@ -18,7 +18,7 @@ Yêu cầu: **Docker Desktop** đang chạy và có tệp `.env` hợp lệ tạ
 # 1. Sao chép cấu hình môi trường (nếu chạy lần đầu trên máy mới) và điền mật khẩu
 Copy-Item .env.example .env
 
-# 2. Biên dịch, chạy 72 bài kiểm thử JUnit 5 và đóng gói JAR
+# 2. Biên dịch, chạy JUnit 5 và đóng gói JAR
 & 'C:\netbeans\java\maven\bin\mvn.cmd' -B -ntp clean verify
 
 # 3. Dựng image Java dùng chung và khởi chạy toàn bộ 7 container
@@ -39,7 +39,7 @@ Mở giao diện và kiểm tra kết nối:
 | Dịch vụ | Cổng host → container | Lớp chính | Vai trò |
 | --- | --- | --- | --- |
 | `web` | `127.0.0.1:3060 → 8080/tcp`, `4446/udp` | `com.cinevault.web.MainWebServer` | Web Dashboard (6 câu + đo đạc), REST API, cầu `/movie-tcp`, Multicast 3 nút |
-| `tcp-server` | `127.0.0.1:9999 → 9999/tcp` | `com.cinevault.cau4.TcpKeyLogServer` | Nhật ký TCP (`KEYLOG\|`, `TEXT\|`), đăng nhập app, cấp mã 6 số & truyền `.vault` |
+| `tcp-server` | `127.0.0.1:9999 → 9999/tcp` | `com.cinevault.cau4.TcpKeyLogServer` | Nhật ký TCP (`KEYLOG\|`, `TEXT\|`), đăng nhập app, chat hai chiều, cấp mã 6 số & truyền `.vault` |
 | `rmi-server` | `127.0.0.1:1099 → 1099/tcp` | `com.cinevault.cau6.RmiCopyrightServer` | Dịch vụ RMI `CopyrightService` (`sayHello()`, `verifyVideoHash()`) |
 | `worker-1`, `worker-2` | Nội bộ `cinevault-net:1099` | `com.cinevault.cau6.RmiWorker` | 2 nút Worker RMI kiểm tra SHA-256 phân tán song song |
 | `db` | `127.0.0.1:3308 → 3306/tcp` | `mysql:8.0` | CSDL `nhom5` chứa bảng `taikhoan` (`username`, `salt`, `password`) |
@@ -59,8 +59,9 @@ Mở giao diện và kiểm tra kết nối:
    - Cấp tài khoản Client cho app từ tệp Excel `.xlsx`/`.xls` (`web/mau-tai-khoan.xlsx`, hai cột `username` và `password` từ dòng 2, tối đa 100 dòng / 2 MiB) yêu cầu xác thực mật khẩu quản trị `root` và lưu riêng vào MySQL `nhom5.taikhoan`.
 3. **Câu 3 — Đồng bộ hóa suất tải (`DownloadSlotSyncService`):**
    - Mô phỏng 50 yêu cầu tranh chấp 10 suất tải (`delay = 5 ms`), đối chiếu trực quan **Tắt `synchronized`** vs **Bật `synchronized`** trên cả hai mô hình **`Thread`** (50 luồng) và **`CompletableFuture`** (pool 16 luồng).
-4. **Câu 4 — Socket TCP, Checksum MD5/CRC32 & Văn bản (`TcpKeyLogServer`, `TcpKeyLogClient`):**
+4. **Câu 4 — Chat hai chiều, Socket TCP, Checksum MD5/CRC32 & Văn bản (`TcpKeyLogServer`, `TcpKeyLogClient`):**
    - Lắng nghe cổng `9999`, xác thực toàn vẹn 2 lớp (`vaultMd5`/`vaultCrc32` và `msgMd5`/`msgCrc32`) trả `ACK`/`NACK`, hỗ trợ giả lập lỗi bit kiểm thử `NACK`, và khung **gửi văn bản từ bàn phím** (`TEXT|...`) giữ nguyên tiếng Việt, dấu phẩy `,` và dấu `|`, ghi nối vào `shared_data/server_log.txt`.
+   - Mở **Chat với Client** dưới **Nhật ký TCP** để trò chuyện riêng với từng tài khoản đã đăng nhập vào ứng dụng Swing.
 5. **Câu 5 — UDP Multicast (`MulticastAlertService`):**
    - Khởi chạy 3 nút nhận giả lập (`Node-01`, `Node-02`, `Node-03`) tham gia nhóm IP lớp D `230.0.0.1:4446`, phát 1 gói `DatagramPacket` duy nhất để cả 3 nút nhận đồng thời.
 6. **Câu 6 — Java RMI & Kiểm tra Hash phân tán (`CopyrightRemoteService`, `RmiCopyrightClient`, `RmiCopyrightServer`, `RmiWorker`):**
@@ -73,6 +74,19 @@ Mở giao diện và kiểm tra kết nối:
 
 ---
 
+### Chat giữa Server và Client
+
+1. Trên web Server, mở [Chat với Client](http://localhost:3060/#chat) và dùng mật khẩu của tài khoản **root trong CineVault** để mở phòng chat.
+2. Bên Client, chạy bản mới của ứng dụng **appnhom5**. Đăng nhập vào cùng máy chủ rồi bấm **Chat với Server** trên thanh trên cùng. App có thể dùng TCP trực tiếp qua `127.0.0.1:9999` hoặc địa chỉ web `http://localhost:3060/`.
+3. Tên và mã tài khoản xuất hiện trên web ngay khi app đăng nhập. Chọn đúng người, nhập tin và nhấn **Enter** hoặc bấm **Gửi**. Cả hai bên đều có thể gửi trước. Chấm vàng báo có tin mới từ Client.
+4. Bấm **Đăng xuất chat** để đóng phiên quản trị. Sau 30 phút không thao tác, phiên hết hạn. Việc kiểm tra tin mới tự động không gia hạn phiên.
+
+![Server chọn từng Client và trả lời tin nhắn](docs/assets/chat-server.png)
+
+Mỗi tin dài tối đa 500 ký tự trên một dòng. Máy chủ TCP giữ 100 tin mới nhất cho mỗi cuộc trò chuyện trong tối đa 512 cuộc trò chuyện gần đây. Lịch sử nằm trong RAM và mất khi dịch vụ TCP khởi động lại. Tin nhắn không ghi vào `server_log.txt`. Trạng thái trực tuyến dựa vào lần liên lạc trong 10 giây gần nhất.
+
+Nếu dùng phiên bản cũ, cần cập nhật cả web, dịch vụ TCP và app. Với cơ sở dữ liệu cũ, hãy sao lưu trước khi nâng cấp. Mã Câu 2 sẽ tự chuyển khóa chính của bảng tài khoản sang cột `stt` khi web khởi động.
+
 ## 3. Mỗi câu một thư mục
 
 Trong NetBeans, mở dự án Maven `webnhoms5`, chọn **Source Packages** rồi mở `com.cinevault.cau1` đến `com.cinevault.cau6`. Trong File Explorer, mở [src/main/java/com/cinevault](src/main/java/com/cinevault/). Mỗi thư mục chứa mã Java, giao diện HTML và JavaScript của cùng một câu.
@@ -82,7 +96,7 @@ Trong NetBeans, mở dự án Maven `webnhoms5`, chọn **Source Packages** rồ
 | [cau1](src/main/java/com/cinevault/cau1/) | **Chia và ghép tệp 100 byte**. Xem [VideoCipherService.java](src/main/java/com/cinevault/cau1/VideoCipherService.java) và `MovieFiles.java`. | `phim.html`, `phim.js` |
 | [cau2](src/main/java/com/cinevault/cau2/) | **Nhập nhân viên, ghi CSV**. Xem [EmployeeCsvService.java](src/main/java/com/cinevault/cau2/EmployeeCsvService.java) và `NhanSu.java`. `AccountExcel.java` và `DBAccess.java` xử lý tài khoản. | `nhan-su.html`, `nhan-su.js` |
 | [cau3](src/main/java/com/cinevault/cau3/) | **Đồng bộ hóa**. So sánh hai cách cấp suất tải trong [DownloadSlotSyncService.java](src/main/java/com/cinevault/cau3/DownloadSlotSyncService.java). | `suat-tai.html`, `suat-tai.js` |
-| [cau4](src/main/java/com/cinevault/cau4/) | **TCP**. Xem [TcpKeyLogClient.java](src/main/java/com/cinevault/cau4/TcpKeyLogClient.java) và [TcpKeyLogServer.java](src/main/java/com/cinevault/cau4/TcpKeyLogServer.java). Các lớp `Movie*` và `VaultProtocol` hỗ trợ app Swing. | `tcp.html`, `tcp.js` |
+| [cau4](src/main/java/com/cinevault/cau4/) | **TCP**. Xem [TcpKeyLogClient.java](src/main/java/com/cinevault/cau4/TcpKeyLogClient.java) và [TcpKeyLogServer.java](src/main/java/com/cinevault/cau4/TcpKeyLogServer.java). [ChatService.java](src/main/java/com/cinevault/cau4/ChatService.java) xử lý chat cho app và web. | `tcp.html`, `tcp.js`, `chat.html`, `chat.js`, `chat.css` |
 | [cau5](src/main/java/com/cinevault/cau5/) | **UDP Multicast**. Xem [MulticastAlertService.java](src/main/java/com/cinevault/cau5/MulticastAlertService.java) để tìm bên phát và ba nút nhận. | `multicast.html`, `multicast.js` |
 | [cau6](src/main/java/com/cinevault/cau6/) | **Java RMI**. Xem `CopyrightRemoteService.java`, [RmiCopyrightServer.java](src/main/java/com/cinevault/cau6/RmiCopyrightServer.java) và [RmiCopyrightClient.java](src/main/java/com/cinevault/cau6/RmiCopyrightClient.java). `RmiWorker.java` xử lý phần kiểm tra song song. | `rmi.html`, `rmi.js` |
 
@@ -153,7 +167,13 @@ Dừng server thử bằng `Ctrl+C`. Các lệnh trên ghi kết quả thử và
 - `TEXT|<nội dung UTF-8>` → `ACK|status=SAVED|crc32=...`
 - `MOVIE|LOGIN|<b64-user>|<b64-pass>`, `MOVIE|LIST|<token>`, `MOVIE|REQUEST|<token>|<file.vault>`, `MOVIE|WATCH|<token>|<file.vault>|<id>|<6-so>`, `MOVIE|LOGOUT|<token>`
 
----
+### Lệnh chat của Câu 4
+
+Các lệnh dùng tiền tố `MOVIE|` và phiên đăng nhập hiện có. Trình duyệt chuyển tiếp lệnh qua `/movie-tcp`. App có thể dùng Socket trực tiếp. Tên và nội dung dùng Base64 của UTF-8 để giữ được cả dấu `|` trong tin nhắn. Chỉ dùng TCP trực tiếp trong mạng tin cậy.
+
+- Client dùng `CHAT|token|sauId` và `SEND|token|noidung64`. Máy chủ lấy mã tài khoản từ phiên.
+- Server dùng `PEERS|token`, `THREAD|token|stt|sauId` và `REPLY|token|stt|noidung64`. Chỉ phiên root mới có quyền này.
+- Lần đầu dùng `sauId = 0`. Lần kế tiếp dùng mã tin cuối đã nhận để tránh hiển thị trùng tin.
 
 ## 5. Kiểm thử tự động
 
@@ -161,4 +181,6 @@ Dừng server thử bằng `Ctrl+C`. Các lệnh trên ghi kết quả thử và
 & 'C:\netbeans\java\maven\bin\mvn.cmd' -B -ntp clean verify
 ```
 
-Kết quả xác minh trên bản cuối: **72/72 bài kiểm thử JUnit 5 đạt** (0 lỗi, 0 bỏ qua), gồm `FormatBenchmarkTest` (4), `GzipBatchBenchmarkTest` (7), `AccountExcelTest` (6), `DownloadSlotSyncServiceTest` (6), `EmployeeCsvServiceTest` (13), `VideoCipherPerformanceTest` (2), `VideoCipherServiceTest` (23), `MovieLoginTest` (2), `RmiCopyrightTest` (1), `TcpKeyLogTest` (7) và `DashboardTest` (1).
+**73/73 bài kiểm thử JUnit 5 đạt** (0 lỗi, 0 bỏ qua), gồm `FormatBenchmarkTest` (4), `GzipBatchBenchmarkTest` (7), `AccountExcelTest` (7), `DownloadSlotSyncServiceTest` (6), `EmployeeCsvServiceTest` (13), `VideoCipherPerformanceTest` (2), `VideoCipherServiceTest` (23), `MovieLoginTest` (2), `RmiCopyrightTest` (1), `TcpKeyLogTest` (7) và `DashboardTest` (1).
+
+Để kiểm tra chat, đăng nhập bằng hai tài khoản Client khác nhau. Gửi tin riêng từ Server cho từng tài khoản và kiểm tra tin trả lời ở đúng cuộc trò chuyện.

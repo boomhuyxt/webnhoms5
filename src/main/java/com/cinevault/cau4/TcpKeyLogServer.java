@@ -87,7 +87,7 @@ public class TcpKeyLogServer {
     }
 
     public TcpKeyLogServer(String bindHost, int port, Path logFilePath) {
-        this(bindHost, port, logFilePath, new DBAccess()::dangNhap);
+        this(bindHost, port, logFilePath, new DBAccess()::authenticate);
     }
 
     TcpKeyLogServer(String bindHost, int port, Path logFilePath, MovieLoginService.Verifier verifier) {

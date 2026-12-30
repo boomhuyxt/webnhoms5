@@ -18,11 +18,11 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 public final class HttpIO {
     private static final Gson GSON = new Gson();
     private static final List<String> LESSONS = List.of(
-            "cau1/phim", "cau2/nhan-su", "cau3/suat-tai", "cau4/tcp", "cau5/multicast", "cau6/rmi");
+            "cau1/phim", "cau2/nhan-su", "cau3/suat-tai", "cau4/tcp", "cau4/chat", "cau5/multicast", "cau6/rmi");
 
     private HttpIO() {}
 
-    /** Ghép sáu giao diện một lần khi khởi động, giữ nguyên đường dẫn #cau1 đến #cau6. */
+    /** Ghép giao diện của sáu câu một lần khi khởi động, giữ nguyên đường dẫn #cau1 đến #cau6. */
     static byte[] dashboard() throws IOException {
         String page = html("index.html");
         for (String lesson : LESSONS) {
@@ -100,7 +100,7 @@ public final class HttpIO {
 
     static void asset(HttpExchange e, String path) throws IOException {
         String type = switch (path) {
-            case "/css/cinevault.css" -> "text/css; charset=UTF-8";
+            case "/css/cinevault.css", "/cau4/chat.css" -> "text/css; charset=UTF-8";
             case "/js/common.js", "/js/cinevault.js", "/js/do-dac.js", "/js/theme.js" -> "text/javascript; charset=UTF-8";
             case "/logo.svg" -> "image/svg+xml";
             case "/mau-tai-khoan.xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";

@@ -1,5 +1,6 @@
 package com.cinevault.cau4;
 
+import com.cinevault.cau2.DBAccess.Account;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
@@ -15,13 +16,14 @@ import java.util.Map;
 final class MovieLoginService {
     @FunctionalInterface
     interface Verifier {
-        boolean authenticate(String username, char[] password) throws SQLException;
+        Account authenticate(String username, char[] password) throws SQLException;
     }
 
     static final String REQUIRED = "NACK|LOGIN_REQUIRED";
     static final long TIMEOUT_MS = Duration.ofMinutes(30).toMillis();
     private final SecureRandom random = new SecureRandom();
-    private final Map<String, Long> sessions = new LinkedHashMap<>();
+    private record Session(Account owner, long until) {}
+    private final Map<String, Session> sessions = new LinkedHashMap<>();
     private final Verifier verifier;
     private final Clock clock;
 
@@ -41,8 +43,9 @@ final class MovieLoginService {
             password = new char[decoded.remaining()];
             decoded.get(password);
             if (decoded.hasArray()) Arrays.fill(decoded.array(), '\0');
-            if (!verifier.authenticate(user, password)) return "NACK|LOGIN_FAILED";
-            return "ACK|LOGIN|" + create();
+            Account owner = verifier.authenticate(user, password);
+            if (owner == null) return "NACK|LOGIN_FAILED";
+            return "ACK|LOGIN|" + create(owner);
         } catch (IllegalArgumentException e) {
             return "NACK|LOGIN_FAILED";
         } catch (SQLException e) {
@@ -53,25 +56,31 @@ final class MovieLoginService {
         }
     }
 
-    private synchronized String create() {
+    private synchronized String create(Account owner) {
         long now = clock.millis();
-        sessions.values().removeIf(until -> until <= now);
+        sessions.values().removeIf(session -> session.until() <= now);
         if (sessions.size() >= 512) sessions.remove(sessions.keySet().iterator().next());
         byte[] id = new byte[32];
         random.nextBytes(id);
         String token = Base64.getUrlEncoder().withoutPadding().encodeToString(id);
-        sessions.put(token, now + TIMEOUT_MS);
+        sessions.put(token, new Session(owner, now + TIMEOUT_MS));
         return token;
     }
 
-    synchronized boolean active(String token) {
+    boolean active(String token) {
+        return owner(token, true) != null;
+    }
+
+    // Việc tự động kiểm tra tin mới không gia hạn một phiên bỏ quên trên máy.
+    synchronized Account owner(String token, boolean refresh) {
         long now = clock.millis();
-        if (sessions.getOrDefault(token, 0L) <= now) {
+        Session session = sessions.get(token);
+        if (session == null || session.until() <= now) {
             sessions.remove(token);
-            return false;
+            return null;
         }
-        sessions.put(token, now + TIMEOUT_MS);
-        return true;
+        if (refresh) sessions.put(token, new Session(session.owner(), now + TIMEOUT_MS));
+        return session.owner();
     }
 
     synchronized void logout(String token) {

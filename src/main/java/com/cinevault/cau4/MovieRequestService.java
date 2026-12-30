@@ -27,6 +27,7 @@ final class MovieRequestService {
     private final TcpKeyLogServer server;
     private final Path directory;
     private final MovieLoginService sessions;
+    private final ChatService chat = new ChatService();
     private final DownloadSlotSyncService slots = new DownloadSlotSyncService();
     private final SecureRandom random = new SecureRandom();
     private final Map<String, Ticket> tickets = new LinkedHashMap<>();
@@ -45,12 +46,17 @@ final class MovieRequestService {
             out.println(sessions.login(fields[2], fields[3]));
             return;
         }
-        if (fields.length < 3 || !sessions.active(fields[2])) {
+        String action = fields[1];
+        boolean polling = "CHAT".equals(action) || "PEERS".equals(action) || "THREAD".equals(action);
+        var owner = fields.length < 3 ? null : sessions.owner(fields[2], !polling);
+        if (owner == null) {
             out.println(MovieLoginService.REQUIRED);
             return;
         }
         String session = fields[2];
-        if (fields.length == 3 && "LOGOUT".equals(fields[1])) {
+        if (polling || "SEND".equals(action) || "REPLY".equals(action)) {
+            out.println(chat.handle(owner, fields));
+        } else if (fields.length == 3 && "LOGOUT".equals(fields[1])) {
             sessions.logout(session);
             synchronized (this) {
                 tickets.values().removeIf(ticket -> ticket.session().equals(session));

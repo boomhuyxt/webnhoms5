@@ -221,22 +221,31 @@ public final class DBAccess {
     }
 
     public boolean dangNhap(String username, char[] secret) throws SQLException {
-        if (username == null || secret == null || secret.length == 0 || secret.length > 128) return false;
+        return authenticate(username, secret) != null;
+    }
+
+    /** Định danh đã xác thực. Hai nhân viên trùng họ tên vẫn có mã khác nhau. */
+    public record Account(int stt, String username) {}
+
+    public Account authenticate(String username, char[] secret) throws SQLException {
+        if (username == null || secret == null || secret.length == 0 || secret.length > 128) return null;
         String normalized = Normalizer.normalize(username.strip(), Normalizer.Form.NFC);
-        if (normalized.isEmpty() || normalized.length() > MAX_USERNAME_LENGTH) return false;
+        if (normalized.isEmpty() || normalized.length() > MAX_USERNAME_LENGTH) return null;
         try (var c = connect(); var query = c.prepareStatement(
-                "SELECT salt, password FROM taikhoan WHERE username = ?")) {
+                "SELECT salt, password, stt, username FROM taikhoan WHERE username = ? ORDER BY stt")) {
             query.setString(1, normalized);
             try (var row = query.executeQuery()) {
                 boolean found = false;
-                boolean matched = false;
+                Account matched = null;
                 while (row.next()) {
                     found = true;
                     byte[] salt = row.getBytes(1);
                     byte[] stored = row.getBytes(2);
                     byte[] computed = hash(secret, salt);
                     try {
-                        matched |= MessageDigest.isEqual(computed, stored);
+                        if (MessageDigest.isEqual(computed, stored) && matched == null) {
+                            matched = new Account(row.getInt(3), row.getString(4));
+                        }
                     } finally {
                         Arrays.fill(computed, (byte) 0);
                     }

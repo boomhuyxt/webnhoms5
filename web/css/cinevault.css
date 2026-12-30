@@ -296,6 +296,12 @@ td.empty {text-align:center;color:var(--muted);padding:26px 12px}
   .card {padding:19px}
   .help {font-size:13.5px}
 }
+@media(max-height:775px) {
+  #sidebar {padding-block:18px 14px}
+  .nav-label {margin-block:21px 8px}
+  nav a[data-icon] {padding-block:10px}
+  .sidebar-bottom {padding-top:18px}
+}
 @media(max-width:1000px) {
   main {margin:0}
   #sidebar {transform:translateX(-100%);visibility:hidden}

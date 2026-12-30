@@ -3,6 +3,7 @@ import { loadFiles } from '../cau1/phim.js';
 import { loadStaff } from '../cau2/nhan-su.js';
 import '../cau3/suat-tai.js';
 import { logs } from '../cau4/tcp.js';
+import { showChat } from '../cau4/chat.js';
 import { multicast } from '../cau5/multicast.js';
 import { rmi } from '../cau6/rmi.js';
 import './do-dac.js';
@@ -93,7 +94,8 @@ async function navigate() {
     if (a.hash === '#' + active) a.setAttribute('aria-current','page');
     else a.removeAttribute('aria-current');
   });
-  $('where').textContent = active === 'do-dac' ? 'Chủ đề 5' : 'Câu ' + active.slice(-1);
+  $('where').textContent = active === 'do-dac' ? 'Chủ đề 5' : active === 'chat' ? 'Câu 4' : 'Câu ' + active.slice(-1);
+  showChat(active === 'chat');
   $('lesson').textContent = page.dataset.lesson;
   $('shortcut').hidden = active === 'cau2';
   $('template-top').hidden = active !== 'cau2';

@@ -1,5 +1,6 @@
 package com.cinevault.cau4;
 
+import com.cinevault.cau2.DBAccess.Account;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
@@ -20,7 +21,7 @@ class MovieLoginTest {
     private static final String USER = encode("client01");
     private static final String SECRET = encode("00|Việt");
     private static final MovieLoginService.Verifier VERIFY =
-            (u, p) -> "client01".equals(u) && "00|Việt".equals(new String(p));
+            (u, p) -> "client01".equals(u) && "00|Việt".equals(new String(p)) ? new Account(1, u) : null;
 
     private static String encode(String input) {
         return Base64.getEncoder().encodeToString(input.getBytes(UTF_8));
