@@ -26,11 +26,13 @@ public final class MovieFiles {
     private static final List<String> EXTENSIONS = List.of("mp4", "mkv", "vault", "png", "jpg", "jpeg", "pdf", "txt");
     private static final long PHYSICAL_LIMIT = 5L * 1024 * 1024;
     private final Path directory;
-    private final VideoCipherService cipher;
+    private final VideoEncryptService encoder;
+    private final VideoDecryptService decoder;
 
     public MovieFiles(Path directory) {
         this.directory = directory.toAbsolutePath().normalize();
-        cipher = new VideoCipherService(this.directory);
+        this.encoder = new VideoEncryptService(this.directory);
+        this.decoder = new VideoDecryptService(this.directory);
     }
 
     public record Entry(String fileName, String extension, long sizeBytes) {}
@@ -126,14 +128,14 @@ public final class MovieFiles {
         String key = key(body);
         long size = Files.size(input);
         boolean streaming = size > PHYSICAL_LIMIT;
-        Path output = binary ? cipher.resolveDefaultReconstructedPath(input) : cipher.resolveDefaultVaultPath(input);
+        Path output = binary ? encoder.resolveDefaultReconstructedPath(input) : encoder.resolveDefaultVaultPath(input);
         String outputName = output.getFileName().toString();
         if (!allowed(outputName)) throw new IllegalArgumentException("Tên tệp kết quả quá dài.");
         if (!binary) VaultProtocol.validateSafeVaultFileName(outputName);
         if (Files.isSymbolicLink(output)) throw new IllegalArgumentException("Không ghi vào đường dẫn liên kết.");
         long start = System.nanoTime();
-        var result = binary ? cipher.splitAndMergeFile(input, output, false, streaming)
-                : cipher.packVideoToVault(input, output, key, false, streaming);
+        var result = binary ? encoder.splitAndMergeFile(input, output, false, streaming)
+                : encoder.packVideoToVault(input, output, key, false, streaming);
         var hashes = TcpKeyLogClient.computeFileChecksums(output);
         var info = new LinkedHashMap<String, Object>();
         info.put("outputFileName", outputName);
@@ -173,7 +175,7 @@ public final class MovieFiles {
         String reply = RmiCopyrightClient.sayHello();
         Path temp = Files.createTempFile(directory, ".decoded-", ".tmp");
         try {
-            var decoded = cipher.decodeVaultToVideo(input, temp, secret);
+            var decoded = decoder.decodeVaultToVideo(input, temp, secret);
             String type = detectVideo(temp);
             String name = input.getFileName().toString();
             String output = "decoded_" + name.substring(0, name.length() - 6) + "." + type;

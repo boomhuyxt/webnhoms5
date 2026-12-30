@@ -26,6 +26,12 @@ class DashboardTest {
             URI root = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/");
             String page = get(root, "text/html");
             assertEquals(page, get(root.resolve("index.html"), "text/html"));
+            assertTrue(page.contains("id=\"theme-toggle\""));
+            assertTrue(page.contains("src=\"js/theme.js\""));
+            String themeScript = get(root.resolve("js/theme.js"), "text/javascript");
+            assertTrue(themeScript.contains("cinevault-theme"));
+            String css = get(root.resolve("css/cinevault.css"), "text/css");
+            assertTrue(css.contains(":root[data-theme=\"light\"]"));
             String nav = get(root.resolve("js/cinevault.js"), "text/javascript");
             var names = List.of("phim", "nhan-su", "suat-tai", "tcp", "multicast", "rmi");
             for (int i = 0; i < names.size(); i++) {

@@ -101,7 +101,7 @@ public final class HttpIO {
     static void asset(HttpExchange e, String path) throws IOException {
         String type = switch (path) {
             case "/css/cinevault.css" -> "text/css; charset=UTF-8";
-            case "/js/common.js", "/js/cinevault.js", "/js/do-dac.js" -> "text/javascript; charset=UTF-8";
+            case "/js/common.js", "/js/cinevault.js", "/js/do-dac.js", "/js/theme.js" -> "text/javascript; charset=UTF-8";
             case "/logo.svg" -> "image/svg+xml";
             case "/mau-tai-khoan.xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
             default -> LESSONS.stream().anyMatch(lesson -> path.equals("/" + lesson + ".js"))

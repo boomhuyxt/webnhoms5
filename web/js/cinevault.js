@@ -1,4 +1,4 @@
-import { $, icon, notice, request, run } from './common.js';
+import { $, el, icon, notice, request, run } from './common.js';
 import { loadFiles } from '../cau1/phim.js';
 import { loadStaff } from '../cau2/nhan-su.js';
 import '../cau3/suat-tai.js';
@@ -13,6 +13,33 @@ for (const [id,action] of [['logs-refresh',logs],['mc-refresh',multicast],['rmi-
     notice('global-error');
   });
 }
+
+const themeKey = 'cinevault-theme';
+const themeButton = $('theme-toggle');
+const themeMeta = document.querySelector('meta[name="theme-color"]');
+
+function applyTheme(theme, persist = true) {
+  const mode = theme === 'light' ? 'light' : 'dark';
+  const isDark = mode === 'dark';
+  document.documentElement.dataset.theme = mode;
+  if (themeMeta) themeMeta.content = isDark ? '#0c111b' : '#f3f6fb';
+  if (persist) {
+    try { localStorage.setItem(themeKey, mode); } catch {}
+  }
+  const actionLabel = isDark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối';
+  themeButton.setAttribute('aria-label', actionLabel);
+  themeButton.title = actionLabel;
+  themeButton.replaceChildren(el('span', isDark ? 'Sáng' : 'Tối', 'theme-label'));
+  icon(themeButton, isDark ? 'sun' : 'moon');
+}
+
+applyTheme(document.documentElement.dataset.theme, false);
+themeButton.onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+window.addEventListener('storage', event => {
+  if (event.key === themeKey && (event.newValue === 'light' || event.newValue === 'dark')) {
+    applyTheme(event.newValue, false);
+  }
+});
 
 document.querySelectorAll('[data-icon]').forEach(node => icon(node));
 const pages = Array.from(document.querySelectorAll('main > section'));
